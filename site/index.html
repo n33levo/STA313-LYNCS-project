@@ -3,92 +3,137 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="LYNCS: a working layout for exploring selected school locations and social assistance across Ontario.">
+  <meta name="description" content="Compare Ontario social assistance caseloads, their composition and local context, alongside selected specialised school locations.">
   <title>LYNCS | Schools and social assistance</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script defer src="vendor/d3.min.js"></script>
   <script defer src="data/data.js"></script>
   <script defer src="data/geography.js"></script>
+  <script defer src="data/context.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
 <a class="skip" href="#explore">Skip to the visualisation</a>
 <header class="masthead">
-  <a class="wordmark" href="#top" aria-label="LYNCS, top of page">LYNCS</a>
-  <span class="masthead-note">An Ontario data study</span>
-  <nav aria-label="Page sections"><a href="#explore">Explore</a><a href="#detail">Look closer</a><a href="#schools">Schools</a></nav>
+  <a class="wordmark" href="#top">LYNCS</a>
+  <nav aria-label="Page sections"><a href="#explore">Places</a><a href="#profiles">Cases</a><a href="#history-section">Change</a><a href="#population-section">Population</a><a href="#context">Context</a></nav>
 </header>
 <main id="top">
   <section class="intro" aria-labelledby="title">
-    <div><p class="eyebrow">Schools / Social assistance / Ontario</p>
-      <h1 id="title">Special schools &amp;<br>social assistance.</h1></div>
-    <div class="intro-note"><span class="draft">Layout draft · Milestone 2</span>
-      <p class="placeholder" lang="la">Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.</p>
-      <a class="text-link" href="#explore">Choose a place to begin <span aria-hidden="true">↓</span></a>
+    <div><p class="eyebrow">Ontario · 15 metropolitan areas</p><h1 id="title">Special schools &amp;<br>social assistance.</h1></div>
+    <div class="intro-note">
+      <p>Where are the selected specialised schools, and how do assistance caseloads differ across their surrounding areas?</p>
+      <p class="small-note">Choose two places. Compare their totals, the kinds of cases they contain, and how those cases have changed.</p>
+      <a class="text-link" href="#explore">Start with London and Brantford</a>
     </div>
   </section>
 
   <section id="explore" aria-labelledby="explore-title">
-    <div class="section-heading"><div><span class="eyebrow">01 / Across Ontario</span><h2 id="explore-title">One place. Two views.</h2></div>
-      <p>Select a map area or a comparison row.<br>The views below follow your selection.</p></div>
+    <div class="section-heading"><h2 id="explore-title">Start with a place.</h2><p>Select an area on the map or in the list. Add a second area to compare throughout the page.</p></div>
     <form class="controls" onsubmit="return false">
-      <label>School year<select id="year" name="year"></select></label>
-      <label>Programme<select id="programme" name="programme"><option value="ODSP">ODSP</option><option value="OW">Ontario Works</option></select></label>
-      <label>Measure<select id="measure" name="measure"><option value="cases">Total cases</option><option value="single_parent">Single-parent share</option></select></label>
-      <label class="area-control">Selected area<select id="area" name="area"></select></label>
-      <button type="button" id="reset" class="reset">Reset ↺</button>
+      <label>Programme<select id="programme"><option value="ODSP">ODSP</option><option value="OW">Ontario Works</option></select></label>
+      <label>Quarter<select id="date"></select></label>
+      <label>Area<select id="area"></select></label>
+      <label>Compare with<select id="compare"></select></label>
+      <button type="button" id="reset">Reset</button>
     </form>
-    <div class="selection-line"><p id="period"></p><p id="programme-name"></p></div>
+    <p id="selection-status" class="selection-status" aria-live="polite"></p>
     <div class="explorer">
       <figure class="map-panel">
-        <figcaption><span class="figure-letter">A</span> School locations <button id="extent" type="button" class="text-button">All Ontario ↗</button></figcaption>
-        <div id="map" class="map" aria-label="Map of Ontario's covered areas and selected school records"></div>
-        <div class="map-key"><span><i class="key-area"></i> Covered area</span><span><i class="key-point"></i> School location</span><span><i class="key-outside"></i> Outside coverage</span></div>
-        <p class="map-note" id="coverage"></p>
-        <details class="school-filters"><summary>Filter school records</summary>
-          <div class="filter-fields"><label>School code<select id="code"><option value="all">All four codes</option><option>Deaf</option><option>Blind</option><option>Deaf/Blind</option><option>Demonstration</option></select></label>
-          <label>Stage<select id="stage"><option value="all">Both stages</option><option>Elementary</option><option>Secondary</option></select></label></div>
-          <p>These filters change school records only. Assistance cases are not linked to pupils.</p>
-        </details>
+        <figcaption>Selected specialised schools <button id="extent" type="button" class="text-button">All Ontario</button></figcaption>
+        <div class="map-frame">
+          <div id="map" class="map" tabindex="0" role="group" aria-label="Interactive map of Ontario" aria-describedby="map-help"></div>
+          <div class="map-controls" role="group" aria-label="Map controls">
+            <button id="map-in" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+            <button id="map-out" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+            <button id="map-reset" type="button">Reset map</button>
+          </div>
+        </div>
+        <p id="map-help" class="small-note">Drag to move. Scroll or pinch to zoom. With the map focused, use the arrow keys and + / −.</p>
+        <div class="map-key"><span><i class="key-area"></i> Assistance coverage</span><span><i class="key-point"></i> Reported school location</span><span><i class="key-outside"></i> Outside coverage</span></div>
+        <div class="filter-fields">
+          <label>School year<select id="year"></select></label>
+          <label>School code<select id="code"><option value="all">All four codes</option><option>Deaf</option><option>Blind</option><option>Deaf/Blind</option><option>Demonstration</option></select></label>
+          <label>Stage<select id="stage"><option value="all">Both stages</option><option>Elementary</option><option>Secondary</option></select></label>
+        </div>
+        <p class="small-note" id="coverage"></p>
+        <p class="small-note">School filters apply to the school locations and list. A school's location identifies its institution, while its pupils may come from other areas.</p>
       </figure>
       <figure class="comparison-panel">
-        <figcaption><span class="figure-letter">B</span> Compare the 15 areas</figcaption>
-        <div class="comparison-labels"><span>Metropolitan area</span><span id="measure-heading">Cases</span><span title="Selected school records">School<br>records</span></div>
-        <div id="comparison" aria-label="Area comparison"></div>
-        <p class="small-note" id="comparison-note"></p>
+        <figcaption>How do the areas compare?</figcaption>
+        <div class="comparison-controls">
+          <label class="inline-label">Category<select id="case-group"></select></label>
+          <label class="inline-label">Show<select id="measure"><option value="cases">Number of cases</option><option value="share">Share of the area's cases (%)</option></select></label>
+        </div>
+        <div class="comparison-labels"><span>Metropolitan area</span><span id="measure-heading">Cases</span></div>
+        <div id="comparison"></div>
+        <p id="comparison-note" class="small-note"></p>
+        <a class="text-link" href="#population-section">Explore the effect of population size</a>
       </figure>
     </div>
   </section>
 
-  <section id="detail" aria-labelledby="detail-title">
-    <div class="section-heading"><div><span class="eyebrow">02 / A closer look</span><h2 id="detail-title">London</h2></div>
-      <p id="detail-note" aria-live="polite"></p></div>
-    <div class="details-grid">
-      <figure class="history-panel"><figcaption><span class="figure-letter">C</span> Follow the history <span id="history-unit" class="caption-end"></span></figcaption>
-        <div id="history" class="history"></div><div class="history-caption"><span>Quarterly, 2003–2026</span><span id="history-readout" aria-live="polite"></span></div>
-        <label class="scrubber">Inspect a quarter<input id="quarter" type="range" min="0" max="92" value="88" aria-label="Inspect a quarter in the history"></label>
-      </figure>
-      <figure class="composition-panel"><figcaption><span class="figure-letter">D</span> Who makes up the caseload?</figcaption>
-        <p class="small-note">Family type · <span id="composition-date"></span></p><div id="composition"></div>
-        <p class="small-note">Share of cases in this area and programme.<br>A case is one person or a family unit.</p>
-      </figure>
+  <section id="profiles" aria-labelledby="profiles-title">
+    <div class="section-heading"><h2 id="profiles-title">Compare 100 cases.</h2><p>Equal-sized grids reveal how caseload composition differs. Select a category to follow it through the other charts.</p></div>
+    <div class="profile-controls">
+      <label class="inline-label">Break down by<select id="breakdown"><option value="family">Family type</option><option value="age">Applicant age</option><option value="size">Family size</option><option value="duration">Time on assistance</option></select></label>
+      <button id="clear-group" type="button">Show all cases</button>
     </div>
+    <div id="profile-grid" class="profile-grid"></div>
+    <div id="group-key" class="group-key" aria-label="Select a case category"></div>
+    <p id="profile-finding" class="finding" aria-live="polite"></p>
+    <p class="small-note">Each square represents one percentage point of the area's cases. A partially coloured square shows a fraction. A case is one person or a family unit.</p>
+  </section>
+
+  <section id="history-section" aria-labelledby="history-title">
+    <div class="section-heading"><h2 id="history-title">What changed?</h2><p>Move the quarter slider to update the comparisons. Set an earlier quarter to see which categories account for the change.</p></div>
+    <div class="history-controls">
+      <label class="inline-label">Compare with an earlier quarter<select id="baseline"></select></label>
+      <label class="inline-label">History scale<select id="history-scale"><option value="level">Selected measure</option><option value="index">Earlier quarter = 100</option></select></label>
+    </div>
+    <div id="history" class="history"></div>
+    <div id="history-readout" class="small-note" aria-live="polite"></div>
+    <label class="scrubber">Selected quarter<input id="quarter" type="range" min="0" max="92" value="88"></label>
+    <div id="change-grid" class="change-grid"></div>
+    <p class="small-note">Category changes add up to the change in total cases. These snapshots describe the composition at each date. The files contain no individual case histories.</p>
+  </section>
+
+  <section id="population-section" aria-labelledby="population-title">
+    <div class="section-heading"><h2 id="population-title">Does population change the comparison?</h2><p>Follow a line from the ranking by total cases to the ranking per 1,000 residents. Select a line to explore its area.</p></div>
+    <label class="inline-label">June snapshot<select id="population-year"></select></label>
+    <p class="method-note">Exploratory comparison. June 30 cases are divided by July 1 population estimates on 2021 boundaries. The assistance files do not identify their boundary year, so geographical equivalence remains unconfirmed. This is a case-to-population ratio, not the percentage of residents receiving assistance.</p>
+    <div id="rank-bridge" class="rank-bridge"></div>
+    <p id="rank-finding" class="finding"></p>
+  </section>
+
+  <section id="context" aria-labelledby="context-title">
+    <div class="section-heading"><h2 id="context-title">Understand the surrounding area.</h2><p>Use the same places to explore income, disability and the labour market. Each view shows its own reference period and population.</p></div>
+    <div class="context-controls">
+      <label class="inline-label">Context<select id="context-view"><option value="income">Low income</option><option value="disability">Disability</option><option value="employment">Unemployment</option></select></label>
+      <label class="inline-label" id="context-year-label">Reference year<select id="context-year"></select></label>
+    </div>
+    <p id="context-explanation" class="small-note"></p>
+    <div id="context-chart" class="context-chart"></div>
+    <p id="context-finding" class="finding"></p>
+    <p id="context-source" class="small-note"></p>
   </section>
 
   <section id="schools" aria-labelledby="schools-title">
-    <div class="section-heading"><div><span class="eyebrow">03 / The school records</span><h2 id="schools-title">Names behind the points.</h2></div>
-      <label class="check-label"><input id="all-schools" type="checkbox"> Show all selected records</label></div>
+    <div class="section-heading"><h2 id="schools-title">Which schools are in these places?</h2><label class="check-label"><input id="all-schools" type="checkbox"> Show matches in all areas</label></div>
     <p class="small-note" id="school-summary"></p>
     <div class="table-wrap"><table><thead><tr><th scope="col">School</th><th scope="col">Code</th><th scope="col">Stage</th><th scope="col">Location</th><th scope="col">Enrolment</th></tr></thead><tbody id="school-rows"></tbody></table></div>
-    <p class="small-note">Records sharing coordinates are grouped on the map. Unavailable values are not zero.</p>
+    <p class="small-note">Elementary and secondary entries with different school IDs remain separate. Shared coordinates identify a reported location. Unavailable enrolment includes suppressed values.</p>
   </section>
 
-  <section class="closing"><span class="eyebrow">A note on interpretation</span><p>School locations and assistance cases share a geography. These files do not link pupils to cases or measure whether an area receives enough support.</p>
-    <details><summary>Sources &amp; coverage</summary><div class="source-copy">
-      <p><a id="course-source" href="https://github.com/mjmoon/sta313-project-datasets">Course data</a>: school information, Ontario Works and Ontario Disability Support Program CMA files. School codes: Deaf, Blind, Deaf/Blind and Demonstration.</p>
-      <p><a id="boundary-source" href="https://www.statcan.gc.ca/">Statistics Canada 2021 CMA boundaries</a> are reference geography. Historical assistance boundaries may differ. Ottawa-Gatineau uses the Ontario portion. Population rates remain pending verification.</p>
-      <p>School years pair with March of their ending year. The historical chart shows all 93 quarters. Belleville is outside these assistance files, and records without coordinates remain in the school list.</p>
+  <section class="closing">
+    <h2>Reading these comparisons</h2>
+    <p>Use the page to identify areas with different caseload patterns and questions for further investigation. The data describe institutions and area populations. Funding, service capacity and links between pupils and assistance cases would be needed to assess whether support meets local needs.</p>
+    <details><summary>Sources, dates and definitions</summary><div class="source-copy">
+      <p>School information and OW/ODSP case characteristics come from the <a id="course-source">course dataset</a>. Cases cover March 2003 to March 2026. School data cover 2017–2018 to 2024–2025 and the codes Deaf, Blind, Deaf/Blind and Demonstration. Zero selected schools refers to this selection of codes.</p>
+      <p>Ontario Works (OW) and the Ontario Disability Support Program (ODSP) have different eligibility rules and duration bands. Applicant age describes the primary applicant. Duration describes consecutive months of assistance at the selected quarter.</p>
+      <p>The map uses <a id="boundary-source">Statistics Canada 2021 metropolitan boundaries</a> and an Ontario outline. Ottawa-Gatineau uses its Ontario portion. Belleville lies outside the 15 areas in the assistance files. Missing coordinates remain in the school list.</p>
+      <p>The supplementary tables are <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801">population, 17-10-0148-01</a>, <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110001801">low income, 11-10-0018-01</a>, <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310075001">disability, 13-10-0750-01</a> and <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410045901">unemployment, 14-10-0459-01</a>. Flags and unavailable values are retained. Income comparisons use the same reference year as the average of four assistance snapshots. Disability uses its survey reference year and published confidence intervals. Unemployment is a seasonally adjusted three-month moving average.</p>
     </div></details>
   </section>
 </main>
