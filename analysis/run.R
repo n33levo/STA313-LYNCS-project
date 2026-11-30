@@ -84,7 +84,10 @@ read_cases <- function(programme) {
 ow <- read_cases("OW")
 odsp <- read_cases("ODSP")
 keep <- c("programme", "area", "name", "date", "cases", "fts", "ftsp", "ftc",
-          "age24", "age2554", "age55", "single_parent")
+          "age24", "age2554", "age55", "fs1", "fs2", "fs3", "single_parent",
+          "moa04", "moa512", "moa1318", "moa19", "moa035", "moa3659", "moa60")
+for (v in setdiff(keep, names(ow))) ow[[v]] <- NA_real_
+for (v in setdiff(keep, names(odsp))) odsp[[v]] <- NA_real_
 a <- rbind(ow[keep], odsp[keep])
 a <- a[order(a$programme, a$area, a$date), ]
 stopifnot(!anyDuplicated(a[c("programme", "area", "date")]),
@@ -93,11 +96,17 @@ stopifnot(!anyDuplicated(a[c("programme", "area", "date")]),
           all(a$age24 + a$age2554 + a$age55 == a$cases))
 for (x in split(a, interaction(a$programme, a$area)))
   stopifnot(identical(x$date, sort(unique(a$date))))
+for (v in setdiff(keep, c("programme", "area", "name", "date", "single_parent")))
+  stopifnot(all(a[[v]] >= 0 & a[[v]] == floor(a[[v]]), na.rm = TRUE))
 latest <- s[s$year == max(s$year), ]
 now <- a[a$date == as.Date("2025-03-31"), ]
 stopifnot(nrow(latest) == 16, length(unique(latest$location)) == 5,
           sum(latest$status == "Matched") == 12,
           all(table(latest$area) == 4))
+stopifnot(all(a$fs1 + a$fs2 + a$fs3 == a$cases),
+          all(ow$moa04 + ow$moa512 + ow$moa1318 + ow$moa19 == ow$cases),
+          all(odsp$moa035 + odsp$moa3659 + odsp$moa60 == odsp$cases))
+source("analysis/external.R")
 source("analysis/figures.R")
 
 # Simplify only the display copy; spatial assignment above uses the originals.
@@ -130,45 +139,74 @@ export <- function(x, file, name) writeLines(paste0("window.", name, " = ",
 export(list(schools = s, cases = a, years = sort(unique(s$year)),
             sources = list(course = paste0("https://github.com/mjmoon/sta313-project-datasets/tree/", commit),
                            boundaries = geo_url, outline = outline_url)), "site/data/data.js", "DATA")
+export(external, "site/data/context.js", "CONTEXT")
 export(list(areas = geo, outline = outline), "site/data/geography.js", "GEOGRAPHY")
 
-# Findings are rebuilt from the same values used in the figures and page.
+# Findings use the same values as the figures and webpage.
 fmt <- function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-lines <- c("# Findings", "", "First pass for the layout, using the course data. Run from `web/`:", "",
-           "```sh", "Rscript analysis/run.R", "```", "",
-           "Requires ggplot2, jsonlite and sp. Source downloads and temporary work stay in scratch/.", "",
-           "## Checked", "",
-           sprintf("- School selection: %d records across eight school years, 2017-2018 to 2024-2025.", nrow(s)),
-           "- 2024-2025: 16 records at five reported coordinates. Records are not campus counts.",
-           "- Toronto, London and Brantford each contain four records. Belleville's four records are outside the 15-area assistance coverage.",
-           sprintf("- %d selected records have no coordinates, all in 2017-2018 or 2018-2019. Keep these in the list, not on the map.", sum(is.na(s$location))),
-           "- Each programme has 1,395 rows: 15 areas and 93 quarters, March 2003 to March 2026.",
-           "- No duplicate area/programme/quarter keys or missing case totals. Family and age counts sum to total cases.", "",
-           "## March 2025", "")
-for (p in c("OW", "ODSP")) {
-  x <- now[now$programme == p, ]; hi <- x[which.max(x$cases), ]; lo <- x[which.min(x$cases), ]
-  sp_hi <- x[which.max(x$single_parent), ]; sp_lo <- x[which.min(x$single_parent), ]
-  lines <- c(lines, sprintf("- %s totals range from %s in %s to %s in %s. These are counts, not population rates.",
-                            p, fmt(lo$cases), lo$name, fmt(hi$cases), hi$name),
-             sprintf("- %s single-parent share ranges from %.1f%% in %s to %.1f%% in %s, using all cases in each area as the denominator.",
-                      p, sp_lo$single_parent, sp_lo$name, sp_hi$single_parent, sp_hi$name))
+change <- function(programme, area, key = "cases") {
+  x <- a[a$programme == programme & a$area == area, ]
+  x[[key]][x$date == as.Date("2025-03-31")] - x[[key]][x$date == as.Date("2015-03-31")]
 }
-lines <- c(lines, "", "## Figures and layout", "",
-           "- 01: school records and reported locations need separate labels. Four records can share one coordinate.",
-           "- 02: common count scales preserve area differences, but Toronto dominates. Keep an exact value on every row and offer a percentage measure separately.",
-           "- 03: histories show change within each area. The index sets March 2003 to 100; it does not compare absolute caseload size.",
-           "- 04: family shares use a shared 0-100% scale, with OW and ODSP distinguished by both shape and colour.", "",
-           "## Still open", "",
-           "- Population rates: confirm assistance boundary definitions and choose compatible reference dates before adding Table 17-10-0148-01. No rates are displayed yet.",
-           "- 2021 boundaries are reference geography; equivalence to historical assistance areas is unconfirmed.",
-           "- School filters change school records only. They cannot filter assistance to pupils or their families.",
-           "- The pitch's policy-impact and cost-effectiveness questions cannot be answered by these files. No funding, rejected applications or pupil-to-case links are supplied.",
-           "- No selected records in an area does not mean no special education is available there.",
-           "- Test the layout with the group, replace placeholder prose and agree on the final chart states.", "",
-           "## Sources", "", paste0("- [Course snapshot](https://github.com/mjmoon/sta313-project-datasets/tree/", commit, ")"),
-           paste0("- [2021 CMA boundaries](", geo_url, ")"), paste0("- [Ontario outline](", outline_url, ")"), "",
-           "Source fingerprints (MD5):", "", "```", capture.output(print(tools::md5sum(c(paths, geo_file, outline_file)))), "```", "",
-           paste("Run with", R.version.string, "and ggplot2", packageVersion("ggplot2")))
+rate25 <- rates[rates$programme == "ODSP" & rates$year == 2025, ]
+get_rate <- function(area, key) rate25[[key]][rate25$area == area]
+hashes <- tools::md5sum(c(paths, geo_file, outline_file,
+  paste0("scratch/", c("17100148", "11100018", "13100750", "14100459"), "-eng.zip")))
+lines <- c("# Findings", "",
+  "Rebuild from `web/` with `Rscript analysis/run.R`. Requires ggplot2, jsonlite and sp.", "",
+  "## What the comparisons show", "",
+  sprintf("- **Different histories:** ODSP cases rose by %s in London and %s in Brantford between March 2015 and March 2025. Single cases without children account for %s and %s of those changes.",
+    fmt(change("ODSP", "555")), fmt(change("ODSP", "543")), fmt(change("ODSP", "555", "fts")), fmt(change("ODSP", "543", "fts"))),
+  sprintf("- **Different age patterns:** OW cases fell by %s in London over the same period. Cases with applicants aged 24 or younger fell by %s, while those aged 55 or older rose by %s. These are changes between snapshots, not movements of individual people.",
+    fmt(-change("OW", "555")), fmt(-change("OW", "555", "age24")), fmt(change("OW", "555", "age55"))),
+  sprintf("- **Population matters:** Toronto has %s ODSP cases in June 2025, the largest count. Using July 1 population, its exploratory ratio is %.1f cases per 1,000 residents, the lowest of the 15 areas. Thunder Bay has %s cases and %.1f per 1,000, the highest ratio. This comparison assumes the assistance areas match the population areas; that assumption remains unconfirmed.",
+    fmt(get_rate("535", "cases")), get_rate("535", "rate"), fmt(get_rate("595", "cases")), get_rate("595", "rate")),
+  "- **Income context:** in 2023, the low-income percentage is 19.2% in London and 19.6% in Brantford. Their single-parent shares of the average quarterly ODSP caseload are 8.9% and 11.9%. Similar area income figures can accompany different case compositions.",
+  "- **Disability uncertainty:** the 2022 estimates are 29% in London (95% interval 25–35%) and 33% in Brantford (24–44%, flagged for caution). The intervals overlap; the point estimates alone do not establish an area difference.", "",
+  "- **Unemployment and assistance:** from June 2019 to June 2020, London's unemployment rate rose from 5.0% to 11.6%, while OW cases fell from 12,467 to 11,469. Brantford's rate rose from 5.2% to 13.7%, while cases fell from 2,047 to 2,001. The files show that these measures can move differently, but do not explain why.", "",
+  "## Data and checks", "",
+  "| Source | Extract and checks |", "| --- | --- |",
+  sprintf("| Course school file | %s selected school-year entries; 2024–2025 has 16 entries at five reported coordinates. |", fmt(nrow(s))),
+  "| Course OW and ODSP files | 2,790 rows; 15 areas × 93 quarters × two programmes. Four complete partitions: family type, family size, applicant age and consecutive months on assistance. |",
+  sprintf("| Population, 17-10-0148-01 | %d area-years, 2001–2025. All ages and genders; Ottawa uses its Ontario portion. |", nrow(population)),
+  sprintf("| Low income, 11-10-0018-01 | %d area-years, 2000–2023. After-tax Census Family Low Income Measure; all persons, all family types. |", nrow(income)),
+  sprintf("| Disability, 13-10-0750-01 | %d estimates, 2017/2022, with confidence limits and flags. 14 matched areas plus Belleville. Ottawa's combined Ontario/Quebec estimate is excluded. |", nrow(disability)),
+  sprintf("| Unemployment, 14-10-0459-01 | %s area-months, January 2011–October 2026. Seasonally adjusted three-month moving averages, with standard errors. The webpage stops at March 2026 to match assistance coverage. |", fmt(nrow(employment))), "",
+  "- Duplicate keys, non-negative counts, percentage ranges and category totals are checked in R. All four case partitions sum exactly to their area/programme/quarter total.",
+  "- School coordinates are assigned with full 2021 polygons, including holes. Only the displayed map is simplified. London, Brantford and Toronto each have four latest-year school entries; Belleville's four are outside assistance coverage. Ten earlier entries lack coordinates and remain available in the list.",
+  "- Independent Python calculations compared every exported case row, external estimate, confidence limit, standard error, flag, population ratio and rank with the original files. A separate spatial test checked all 138 school entries.",
+  "- Annual income comparisons divide the mean of four category counts by the mean of four total counts. They use the same calendar year and require all four quarters. Counts are not annual unique recipients.",
+  "- The 690 exploratory population ratios pair June 30 cases with July 1 population of the same year. They are cases per 1,000 residents, not the percentage of residents receiving assistance. Population uses 2021 boundaries; the assistance boundary vintage is unknown.", "",
+  "## What changed in the design", "",
+  "- **Connected comparisons:** choose two areas and a case category. The area list, equal-sized 100-case grids, histories and category changes follow the same selection. School filters remain separate because there is no pupil-to-case link.",
+  "- **Visible controls:** programme, date, both places and reset are labelled. School filters sit beside the map. Income, disability and unemployment show their own dates and definitions.",
+  "- **A new comparison:** the population view connects each area's count ranking to its exploratory population-adjusted ranking. Equal-sized case grids then show whether the composition differs as well as the scale.",
+  "- **Why these marks:** aligned bars and positions support comparisons; identical grids prevent large caseloads dominating composition. History lines share axes, with colour and line style distinguishing places. Disability intervals keep uncertainty visible. Rank lines show ordering, so exact values are printed beside them.",
+  "- **Trade-offs:** grids need labels for precise differences. Rank positions hide distance between values. Historical boundaries and different survey populations limit comparisons. A shared map does not establish a link between school provision and assistance.", "",
+  "## Figures", "",
+  "1. School entries and reported locations.",
+  "2. March 2025 caseloads on shared count scales.",
+  "3. All-area histories, March 2003 = 100.",
+  "4. Family composition in March 2025.",
+  "5. Applicant-age contributions to the 2015–2025 change.",
+  "6. June 2025 ODSP rankings by count and exploratory population ratio.",
+  "7. Disability estimates with confidence intervals, 2022.",
+  "8. Income and single-parent case shares, 2023.",
+  "9. OW and unemployment histories on aligned dates.", "",
+  "## Before release", "",
+  "- Ask Tengyuan and Zeyu to review the calculations and geography. Confirm the assistance boundary definition before presenting population ratios as established comparisons.",
+  "- Ask Han and Shaurya to try selecting two areas, changing a category and reading the resulting history without the report. Check whether each view answers its stated question.",
+  "- Review the local webpage and PR description before opening the PR. Deployment follows the agreed review.",
+  "- The course final product, demo and individual reflections are due 7 December. The detailed final-submission instructions are not in the local parts folder; check them before packaging the submission.", "",
+  "## Sources", "", paste0("- [Course snapshot](https://github.com/mjmoon/sta313-project-datasets/tree/", commit, ")"),
+  paste0("- [2021 CMA boundaries](", geo_url, ")"), paste0("- [Ontario outline](", outline_url, ")"),
+  "- [Population](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801)",
+  "- [Low income](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110001801)",
+  "- [Disability](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310075001)",
+  "- [Unemployment](https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410045901)", "",
+  "Source fingerprints (MD5):", "", "```",
+  paste(names(hashes), hashes), "```", "",
+  paste("Run with", R.version.string, "and ggplot2", packageVersion("ggplot2")))
 writeLines(lines, "analysis/findings.md")
 writeLines(capture.output(sessionInfo()), "scratch/session.txt")
-cat("Checked data, four figures and webpage data saved.\n")
+cat("Checked data, nine figures and webpage data saved.\n")
