@@ -8,14 +8,16 @@ const month = d3.utcFormat('%B %Y');
 const dateOf = value => new Date(value + 'T00:00:00Z');
 const blue = '#2166ac';
 const rust = '#a34b2d';
-const palette = ['#2166ac', '#85a9bf', '#b68e69', '#555d60'];
+// Category hues stay separate from the blue/rust area colours. Labels carry the values.
+const palette = ['#18734a', '#713f97', '#555555', '#a52a70'];
 const names = new Map(data.cases.map(d => [d.area, d.name]));
 const areas = [...names].sort((a, b) => a[1].localeCompare(b[1]));
 const dates = [...new Set(data.cases.map(d => d.date))].sort();
-const defaults = {year: '2024-2025', programme: 'ODSP', date: '2025-03-31', baseline: '2015-03-31',
+const defaults = {year: '2024-2025', programme: 'ODSP', date: '2025-06-30', baseline: '2015-06-30',
   area: '555', compare: '543', code: 'all', stage: 'all', full: false,
   measure: 'cases', breakdown: 'family', group: 'all', historyScale: 'level',
-  populationYear: 2025, contextView: 'income', contextYear: 2023};
+  contextView: 'none', contextYear: 2022, step: 1, mode: 'guide',
+  changeView: 'history', employmentPeriod: 'pandemic', allSchools: false};
 const state = {...defaults};
 let mapView = null;
 let mapZoom;
@@ -84,9 +86,10 @@ function setDate(date) {
 function chart(hostId, height, title, minWidth = 0) {
   const host = $(hostId);
   host.replaceChildren();
-  const width = Math.max(minWidth, host.clientWidth);
+  const width = Math.max(minWidth, host.clientWidth, 300);
   const svg = d3.select(host).append('svg').attr('viewBox', '0 0 ' + width + ' ' + height)
     .attr('class', 'chart').attr('role', 'group').attr('aria-label', title);
+  if (minWidth) svg.style('min-width', minWidth + 'px');
   svg.append('title').text(title);
   return {svg, width, height};
 }
@@ -101,21 +104,113 @@ function optionList(id, rows) {
   $(id).replaceChildren();
   for (const [value, label] of rows) $(id).add(new Option(label, value));
 }
+// Rscript analysis/site.R exports the fixed examples and checks the live formulas.
+const guide = window.GUIDE;
+const stageIds = ['explore', 'profiles', 'history-section', 'context', 'next-steps'];
+function schoolCount(rows) { return new Set(rows.map(d => guide.schools[d.id])).size; }
+function schoolLabel(rows) { const n = schoolCount(rows); return n + ' named ' + (n === 1 ? 'school' : 'schools'); }
+function schoolInArea(row, area) {
+  if (area === 'outside') return row.status === 'Outside assistance coverage';
+  // Earlier Ottawa entries have no coordinates; list them without placing a map point.
+  return row.area === area || (area === '505' && guide.schools[row.id].startsWith('Centre Jules-Léger'));
+}
+function signed(value) { return d3.format('+.1f')(value); }
+function changePercent(start, end) { return start > 0 ? 100 * (end / start - 1) : null; }
+function sourceRow(area, date, programme = state.programme) {
+  return data.cases.find(d => d.area === area && d.date === date && d.programme === programme);
+}
+function rateRows(date = state.date, programme = state.programme, key = state.group) {
+  if (!date.endsWith('-06-30')) return [];
+  const year = +date.slice(0, 4);
+  const rows = data.cases.filter(d => d.programme === programme && d.date === date).map(d => {
+    const pop = context.population.find(p => p.area === d.area && p.year === year);
+    const value = d[key === 'all' ? 'cases' : key];
+    return {...d, value, population: pop?.population, rate: pop?.population > 0 ? 1000 * value / pop.population : null};
+  }).filter(d => d.rate !== null);
+  // R: population_ranks() uses average ranks for ties, before rounding.
+  for (const row of rows) for (const [value, rank] of [['value', 'count_rank'], ['rate', 'rate_rank']]) {
+    row[rank] = 1 + rows.filter(d => d[value] > row[value]).length +
+      (rows.filter(d => d[value] === row[value]).length - 1) / 2;
+  }
+  return rows;
+}
+function populationPairs() {
+  const earlier = rateRows(state.baseline), later = rateRows();
+  return chosenAreas().map(area => ({area, start: earlier.find(d => d.area === area),
+    end: later.find(d => d.area === area)})).filter(d => d.start && d.end);
+}
+function restoreSelection() {
+  const params = new URLSearchParams(location.search);
+  const allowed = {
+    year: data.years, programme: ['OW', 'ODSP'], date: dates, baseline: dates,
+    area: [...names.keys(), 'outside'], compare: ['', ...names.keys()],
+    code: ['all', 'Deaf', 'Blind', 'Deaf/Blind', 'Demonstration'], stage: ['all', 'Elementary', 'Secondary'],
+    breakdown: ['family', 'age', 'size', 'duration'], measure: ['cases', 'share'],
+    historyScale: ['level', 'index'], contextView: ['none', 'income', 'disability', 'employment'],
+    mode: ['guide', 'explore'], step: ['1', '2', '3', '4', '5'], changeView: ['history', 'population'],
+    full: ['true', 'false'], allSchools: ['true', 'false'], employmentPeriod: ['pandemic', 'selection']
+  };
+  let invalid = false;
+  for (const [key, values] of Object.entries(allowed)) if (params.has(key)) {
+    const value = params.get(key);
+    if (values.includes(value)) state[key] = key === 'step' ? +value :
+      ['full', 'allSchools'].includes(key) ? value === 'true' : value;
+    else invalid = true;
+  }
+  if (params.has('group')) {
+    const value = params.get('group');
+    if (value === 'all' || categories().some(d => d[0] === value)) state.group = value;
+    else invalid = true;
+  }
+  if (params.has('contextYear')) {
+    const year = +params.get('contextYear');
+    const valid = state.contextView === 'disability' ? context.disability.some(d => d.year === year) :
+      state.contextView === 'income' ? context.income.some(d => d.year === year) && dates.filter(d => d.startsWith(String(year))).length === 4 :
+        context.income.some(d => d.year === year) || context.disability.some(d => d.year === year);
+    if (valid) state.contextYear = year;
+    else invalid = true;
+  }
+  if (state.baseline > state.date) { state.baseline = state.date; invalid = true; }
+  if (state.area === state.compare) { state.compare = ''; invalid = true; }
+  const legacy = stageIds.indexOf(location.hash.slice(1));
+  if (!params.has('step') && legacy >= 0) state.step = legacy + 1;
+  if (!params.has('step') && location.hash === '#population-section') { state.step = 3; state.changeView = 'population'; }
+  $('restore-note').hidden = !invalid;
+  $('restore-note').textContent = invalid ? 'Some saved settings were unavailable. The selection above shows the values used instead.' : '';
+}
+function selectionURL() {
+  const url = new URL(location.href);
+  for (const key of Object.keys(defaults)) url.searchParams.set(key, String(state[key]));
+  url.hash = stageIds[state.step - 1];
+  return url;
+}
+function syncURL() { history.replaceState(null, '', selectionURL()); }
+function showStep(step, focus = true) {
+  state.step = step;
+  render();
+  if (focus) $(stageIds[step - 1]).querySelector('h2').focus();
+}
+function explore() {
+  state.mode = 'explore';
+  $('selection-controls').open = true;
+  render();
+  $('guide-nav').scrollIntoView({block: 'start'});
+}
+function resetExample() {
+  Object.assign(state, defaults); mapView = null;
+  for (const id of ['selection-controls', 'school-details', 'history-options', 'context-year-label']) $(id).open = false;
+  showStep(1);
+}
 function syncControls() {
   if (state.group === 'all') state.measure = 'cases';
   for (const key of ['year', 'programme', 'date', 'area', 'compare', 'code', 'stage', 'measure', 'breakdown']) $(key).value = state[key];
-  optionList('case-group', [['all', 'All cases'], ...categories()]);
-  $('case-group').value = state.group;
   $('measure').querySelector('[value="share"]').disabled = state.group === 'all';
+  $('measure').disabled = state.historyScale === 'index';
   optionList('baseline', dates.filter(d => d <= state.date).map(d => [d, month(dateOf(d))]));
   $('baseline').value = state.baseline;
-  $('quarter').value = dates.indexOf(state.date);
-  $('quarter').max = dates.length - 1;
-  $('quarter').setAttribute('aria-valuetext', month(dateOf(state.date)));
   $('history-scale').value = state.historyScale;
-  $('population-year').value = state.populationYear;
   $('context-view').value = state.contextView;
-  if (state.contextView !== 'employment') {
+  if (['income', 'disability'].includes(state.contextView)) {
     const rows = state.contextView === 'income' ? context.income : context.disability;
     const years = [...new Set(rows.map(d => d.year))].filter(year => state.contextView !== 'income' ||
       dates.filter(date => date.startsWith(String(year))).length === 4).sort((a, b) => b - a);
@@ -123,13 +218,24 @@ function syncControls() {
     optionList('context-year', years.map(y => [y, y]));
     $('context-year').value = state.contextYear;
   }
-  $('context-year-label').hidden = state.contextView === 'employment';
+  $('context-year-label').hidden = !['income', 'disability'].includes(state.contextView);
+  $('employment-period-label').hidden = state.contextView !== 'employment';
+  $('employment-period').value = state.employmentPeriod;
+  $('all-schools').checked = state.allSchools;
+  document.querySelectorAll('.guide-step').forEach(el => { el.hidden = state.mode === 'guide' && +el.dataset.stage !== state.step; });
+  document.querySelectorAll('[data-step]').forEach(el => el.setAttribute('aria-current', +el.dataset.step === state.step ? 'step' : 'false'));
+  document.querySelectorAll('[data-change]').forEach(el => el.setAttribute('aria-pressed', el.dataset.change === state.changeView));
+  $('history-view').hidden = state.changeView !== 'history';
+  $('population-section').hidden = state.changeView !== 'population';
+  document.querySelector('[data-next="2"]').textContent = state.breakdown === 'family' && state.group === 'all' ?
+    'Next: compare single-parent cases →' : 'Next: compare the caseloads →';
 }
 optionList('year', data.years.slice().reverse().map(y => [y, y.replace('-', '–')]));
 optionList('date', dates.slice().reverse().map(d => [d, month(dateOf(d))]));
-optionList('area', [...areas, ['outside', 'Belleville · outside assistance coverage']]);
+optionList('area', [...areas, ['outside', 'Belleville · school data only']]);
 optionList('compare', [['', 'No comparison'], ...areas]);
-optionList('population-year', [...new Set(context.rates.map(d => d.year))].sort((a, b) => b - a).map(y => [y, y]));
+restoreSelection();
+if (state.mode === 'explore') $('selection-controls').open = true;
 for (const id of ['year', 'programme', 'area', 'compare', 'code', 'stage', 'measure', 'breakdown']) {
   $(id).addEventListener('change', event => {
     if (id === 'area') { choose(event.target.value); return; }
@@ -141,22 +247,41 @@ for (const id of ['year', 'programme', 'area', 'compare', 'code', 'stage', 'meas
   });
 }
 $('date').addEventListener('change', event => setDate(event.target.value));
-$('case-group').addEventListener('change', event => { state.group = event.target.value; render(); });
-$('quarter').addEventListener('input', event => setDate(dates[+event.target.value]));
-$('baseline').addEventListener('change', event => {
-  state.baseline = event.target.value;
-  renderHistory();
-  renderChanges();
-  if (state.contextView === 'employment') renderContext();
+$('baseline').addEventListener('change', event => { state.baseline = event.target.value; render(); });
+$('history-scale').addEventListener('change', event => { state.historyScale = event.target.value; render(); });
+$('context-view').addEventListener('change', event => {
+  state.contextView = event.target.value;
+  if (state.contextView === 'income') state.contextYear = 2023;
+  if (state.contextView === 'disability') state.contextYear = 2022;
+  render();
 });
-$('history-scale').addEventListener('change', event => { state.historyScale = event.target.value; renderHistory(); });
-$('population-year').addEventListener('change', event => { state.populationYear = +event.target.value; renderRanks(); });
-$('context-view').addEventListener('change', event => { state.contextView = event.target.value; syncControls(); renderContext(); });
-$('context-year').addEventListener('change', event => { state.contextYear = +event.target.value; renderContext(); });
-$('all-schools').addEventListener('change', renderSchools);
+$('context-year').addEventListener('change', event => { state.contextYear = +event.target.value; render(); });
+$('employment-period').addEventListener('change', event => { state.employmentPeriod = event.target.value; render(); });
+$('all-schools').addEventListener('change', event => { state.allSchools = event.target.checked; render(); });
 $('clear-group').addEventListener('click', () => { state.group = 'all'; render(); });
-$('reset').addEventListener('click', () => { Object.assign(state, defaults); mapView = null; $('all-schools').checked = false; render(); });
-$('extent').addEventListener('click', () => { state.full = !state.full; mapView = null; renderMap(); });
+$('reset').addEventListener('click', resetExample);
+$('start-example').addEventListener('click', resetExample);
+$('explore-mode').addEventListener('click', explore);
+$('keep-exploring').addEventListener('click', explore);
+$('history-options').addEventListener('toggle', () => { if ($('history-options').open) renderChanges(); });
+document.querySelectorAll('[data-step]').forEach(el => el.addEventListener('click', () => showStep(+el.dataset.step)));
+document.querySelectorAll('[data-next]').forEach(el => el.addEventListener('click', () => {
+  if (+el.dataset.next === 2 && state.breakdown === 'family' && state.group === 'all') state.group = 'ftsp';
+  showStep(+el.dataset.next);
+}));
+document.querySelectorAll('[data-change]').forEach(el => el.addEventListener('click', () => {
+  state.changeView = el.dataset.change;
+  render();
+}));
+$('copy-link').addEventListener('click', async () => {
+  const link = selectionURL().href;
+  try { await navigator.clipboard.writeText(link); $('copy-status').textContent = 'Comparison link copied.'; }
+  catch {
+    $('share-url').hidden = false; $('share-url').value = link; $('share-url').select();
+    $('copy-status').textContent = 'Copy this link to reopen the same comparison.';
+  }
+});
+$('extent').addEventListener('click', () => { state.full = !state.full; mapView = null; render(); });
 $('map-in').addEventListener('click', () => d3.select('#map svg').call(mapZoom.scaleBy, 1.5));
 $('map-out').addEventListener('click', () => d3.select('#map svg').call(mapZoom.scaleBy, 1 / 1.5));
 $('map-reset').addEventListener('click', () => { mapView = null; renderMap(); });
@@ -173,6 +298,9 @@ $('map').addEventListener('keydown', event => {
 });
 $('course-source').href = data.sources.course;
 $('boundary-source').href = data.sources.boundaries;
+$('data-release').textContent = guide.release + '. Shared links save settings; later data revisions may change results.';
+// R: opening. Counts and ratios answer different questions; neither measures unmet need.
+$('opening-finding').textContent = `ODSP counts rose in ${guide.opening.counts_up} of 15 areas between June 2015 and June 2025. Per 1,000 residents, they fell in ${guide.opening.rates_down}.`;
 
 // A local projection keeps the map independent of tile services.
 function projectedCoordinates(c) {
@@ -211,11 +339,11 @@ function renderMap() {
     .map(([, records]) => ({...records[0], records}));
   const dots = svg.append('g').selectAll('.location').data(locations).join('g').attr('class', 'location')
     .attr('role', 'button').attr('tabindex', 0)
-    .attr('aria-label', d => `${d.city}: ${d.records.length} school entries. ${d.status}.`)
+    .attr('aria-label', d => `${d.city}: ${schoolLabel(d.records)}. ${d.area ? "Caseload data available" : "School data only"}.`)
     .on('click', (event, d) => choose(d.area || 'outside'))
     .on('keydown', (event, d) => keyboardClick(event, () => choose(d.area || 'outside')))
-    .on('pointermove', (event, d) => { if (!host.classList.contains('dragging')) showTip(event, `${d.city}: ${d.records.length} entries at these coordinates. ${d.status}.`); })
-    .on('focus', (event, d) => showTip(event, `${d.city}: ${d.records.length} entries. ${d.status}.`))
+    .on('pointermove', (event, d) => { if (!host.classList.contains('dragging')) showTip(event, `${d.city}: ${schoolLabel(d.records)} at these coordinates. ${d.area ? "Caseload data available" : "Caseload data unavailable"}.`); })
+    .on('focus', (event, d) => showTip(event, `${d.city}: ${schoolLabel(d.records)}. ${d.area ? "Caseload data available" : "Caseload data unavailable"}.`))
     .on('pointerleave', hideTip).on('blur', hideTip);
   dots.append('circle').attr('r', 12).attr('fill', 'transparent');
   dots.append('circle').attr('class', d => 'school-dot' + (d.area ? '' : ' outside')).attr('r', 5);
@@ -274,43 +402,49 @@ function renderMap() {
     transform = d3.zoomIdentity.translate(w / 2 - k * (a[0] + b[0]) / 2, h / 2 - k * (a[1] + b[1]) / 2).scale(k);
   }
   svg.call(mapZoom.transform, mapZoom.constrain()(transform, [[0, 0], [w, h]], limit));
-  $('extent').textContent = state.full ? 'Southern Ontario' : 'All Ontario';
-  const outside = rows.filter(d => d.status === 'Outside assistance coverage').length;
-  const missing = rows.filter(d => d.location === null).length;
-  $('coverage').textContent = `${rows.length} matching school ${rows.length === 1 ? 'entry' : 'entries'} · ${locations.length} reported ${locations.length === 1 ? 'location' : 'locations'} · ${outside} outside assistance coverage` +
-    (missing ? ` · ${missing} without coordinates` : '') + '. 2021 reference boundaries.';
+  $('extent').textContent = state.full ? 'Zoom to southern Ontario' : 'Show all Ontario';
+  // Rscript analysis/site.R: the ID crosswalk keeps W. Ross Macdonald as one institution.
+  const citiesListed = new Set(rows.map(d => d.city)).size;
+  $('coverage').textContent = state.year.replace('-', '–') + ' file: ' + schoolLabel(rows) +
+    ' in ' + citiesListed + (citiesListed === 1 ? ' city.' : ' cities.') + ' Locations show institutions, not where pupils live.';
+  const unplaced = rows.filter(d => d.location === null);
+  if (unplaced.length) $('coverage').textContent += ' Coordinates are missing for ' + schoolLabel(unplaced) + '; see School details.';
+
 }
 
+// Rscript analysis/site.R: comparison() checks counts and shares against the course files.
 function renderComparison() {
-  const rows = casesNow().sort((a, b) => valueOf(b) - valueOf(a));
-  const max = state.measure === 'share' ? 100 : d3.max(rows, valueOf);
+  // A shared zero baseline preserves the size comparison; shares belong in the grids.
+  const rows = casesNow().sort((a, b) => selectedCount(b) - selectedCount(a));
+  const max = d3.max(rows, selectedCount);
   $('comparison').replaceChildren();
   for (const row of rows) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'area-row' + (row.area === state.area ? ' active' : row.area === state.compare ? ' compared' : '');
     button.setAttribute('aria-pressed', row.area === state.area);
-    button.setAttribute('aria-label', areaName(row.area) + ', ' + groupName() + ', ' + valueLabel(valueOf(row)));
+    button.setAttribute('aria-label', areaName(row.area) + ', ' + groupName() + ', ' + number(selectedCount(row)));
     button.addEventListener('click', () => choose(row.area));
     button.innerHTML = '<span class="area-name"></span><span class="area-cell"><span class="area-track"><span class="area-bar"></span></span><span class="area-value"></span></span>';
     button.querySelector('.area-name').textContent = row.name;
-    button.querySelector('.area-bar').style.width = (max ? 100 * valueOf(row) / max : 0) + '%';
-    button.querySelector('.area-value').textContent = valueLabel(valueOf(row));
+    button.querySelector('.area-bar').style.width = (max ? 100 * selectedCount(row) / max : 0) + '%';
+    button.querySelector('.area-value').textContent = number(selectedCount(row));
     $('comparison').append(button);
   }
-  $('measure-heading').textContent = state.measure === 'cases' ? 'Cases · from zero' : 'Share · 0–100%';
-  $('comparison-note').textContent = groupName() + ' · ' + month(dateOf(state.date)) +
-    (state.measure === 'cases' ? (state.group === 'all' ? '. Choose a category to compare shares.' : '. Switch to shares to compare composition.') : '. Percentage of all cases in the same area, programme and quarter.');
+  $('measure-heading').textContent = 'Cases · from zero';
+  $('comparison-title').textContent = groupName() + ' across the 15 areas';
+  $('comparison-note').textContent = state.programme + ' · ' + month(dateOf(state.date)) + '. Select a row to compare its area.';
 }
+// R: comparison(). Equal grids compare shares; counts beside them retain scale.
 function renderProfiles() {
   $('profile-grid').replaceChildren();
-  $('group-key').replaceChildren();
   const cats = categories();
   const rows = casesNow();
   for (const area of chosenAreas()) {
     const row = rows.find(d => d.area === area);
     const card = document.createElement('article');
     card.className = 'profile-card' + (area === state.area ? '' : ' reference');
+    card.dataset.area = area;
     const header = document.createElement('header');
     const title = document.createElement('h3');
     title.textContent = areaName(area);
@@ -346,10 +480,11 @@ function renderProfiles() {
       cats.forEach(([key, label], i) => {
         const b = document.createElement('button');
         b.className = 'profile-value';
+        b.dataset.group = key;
         b.style.setProperty('--group-colour', palette[i]);
         b.setAttribute('aria-pressed', state.group === key);
         b.innerHTML = '<strong>' + percent(shares[i]) + '%</strong><span></span>';
-        b.querySelector('span').textContent = label;
+        b.querySelector('span').textContent = label + ' · ' + number(row[key]) + ' cases';
         b.addEventListener('click', () => selectGroup(key));
         values.append(b);
       });
@@ -358,31 +493,41 @@ function renderProfiles() {
     }
     $('profile-grid').append(card);
   }
-  cats.forEach(([key, label], i) => {
-    const b = document.createElement('button');
-    b.textContent = label;
-    b.style.setProperty('--group-colour', palette[i]);
-    b.setAttribute('aria-pressed', state.group === key);
-    b.addEventListener('click', () => selectGroup(key));
-    $('group-key').append(b);
-  });
   const a = rows.find(d => d.area === state.area);
   const b = rows.find(d => d.area === state.compare);
+  // R: comparison(). A selected category takes precedence over the largest difference.
   if (a && b) {
-    const gaps = cats.map(([key, label]) => ({label, gap: 100 * (a[key] / a.cases - b[key] / b.cases)}));
-    const largest = gaps.sort((x, y) => Math.abs(y.gap) - Math.abs(x.gap))[0];
-    $('profile-finding').textContent = largest.label + ' has the largest share difference, ' +
-      percent(Math.abs(largest.gap)) + ' percentage points ' + (largest.gap >= 0 ? 'higher' : 'lower') +
+    const gaps = cats.map(([key, label]) => ({key, label, gap: 100 * (a[key] / a.cases - b[key] / b.cases)}));
+    const chosen = state.group === 'all' ? gaps.sort((x, y) => Math.abs(y.gap) - Math.abs(x.gap))[0] : gaps.find(d => d.key === state.group);
+    const gap = Math.abs(chosen.gap);
+    const size = gap > 0 && gap < .1 ? 'less than 0.1' : percent(gap);
+    $('profile-finding').textContent = gap === 0 ? chosen.label + ' has the same share in both areas.' :
+      chosen.label + ': ' + size + ' percentage points ' + (chosen.gap > 0 ? 'higher' : 'lower') +
       ' in ' + areaName() + ' than in ' + areaName(state.compare) + '.';
-  } else {
-    $('profile-finding').textContent = a ? 'Choose a second area to compare the composition of its caseload.' : 'School locations remain available for this area. Assistance composition is unavailable.';
+    // R: comparison(). A larger count can accompany a smaller share of a larger total.
+    if (state.group !== 'all' && gap > 0 && (a[chosen.key] - b[chosen.key]) * chosen.gap < 0) {
+      const shareArea = chosen.gap > 0 ? state.area : state.compare;
+      const countArea = a[chosen.key] > b[chosen.key] ? state.area : state.compare;
+      $('profile-finding').textContent = chosen.label + ': ' + areaName(shareArea) +
+        ' has the higher share; ' + areaName(countArea) + ' has more cases in this category.';
+    }
+  } else $('profile-finding').textContent = a ? 'Choose a second area to compare.' : 'Caseload data are unavailable for Belleville.';
+  const notes = {family: 'Read both the count and the share: equal grids can represent very different caseload sizes.',
+    age: 'Age refers to the primary applicant.', size: 'Family size counts people in a case, not children.',
+    duration: 'Consecutive time on assistance at this quarter; these groups do not track the same people.'};
+  // R: duration; a fixed, dated overview, shown only for the matching programme and period.
+  if (state.breakdown === 'duration' && state.programme === 'ODSP' && state.baseline === guide.duration.earlier && state.date === guide.duration.later) {
+    $('profile-finding').textContent = 'June 2015–June 2025: the share of ODSP cases on assistance for five years or more rose in all ' + guide.duration.areas_up + ' areas.';
   }
+  $('profile-limit').textContent = notes[state.breakdown];
 }
+
 function renderHistory() {
-  const rows = data.cases.filter(d => chosenAreas().includes(d.area) && d.programme === state.programme);
+  const rows = data.cases.filter(d => chosenAreas().includes(d.area) && d.programme === state.programme && d.date >= state.baseline && d.date <= state.date);
   if (!rows.length) { empty('history', 'No assistance history for the selected area.'); $('history-readout').textContent = ''; return; }
   const {svg, width, height} = chart('history', 320, 'Caseload history for the selected areas');
-  const x = d3.scaleUtc().domain(d3.extent(data.cases, d => dateOf(d.date))).range([55, width - 20]);
+  const bounds = state.baseline === state.date ? [dateOf(state.baseline), d3.utcMonth.offset(dateOf(state.date), 3)] : [dateOf(state.baseline), dateOf(state.date)];
+  const x = d3.scaleUtc().domain(bounds).range([55, width - 20]);
   const base = new Map(rows.filter(d => d.date === state.baseline).map(d => [d.area, selectedCount(d)]));
   const historyValue = d => state.historyScale === 'index' ?
     (base.get(d.area) > 0 ? 100 * selectedCount(d) / base.get(d.area) : null) : valueOf(d);
@@ -401,16 +546,27 @@ function renderHistory() {
       .attr('y1', 25).attr('y2', height - 35).attr('stroke', '#666').attr('stroke-dasharray', dash);
   }
   svg.append('text').attr('x', 55).attr('y', 16).text(state.historyScale === 'index' ? 'Cases · earlier quarter = 100' : state.measure === 'cases' ? 'Cases' : 'Percentage of all cases');
-  const selected = chosenAreas().map(area => rows.find(d => d.date === state.date && d.area === area)).filter(Boolean);
-  $('history-readout').textContent = month(dateOf(state.date)) + ' · ' + groupName() + ' · ' +
-    selected.map(d => areaName(d.area) + ' ' + (state.historyScale === 'index' ?
-      (historyValue(d) === null ? 'index unavailable (zero at the earlier quarter)' : percent(historyValue(d)) + ' index') : valueLabel(valueOf(d)))).join(' · ') +
-    '. Blue solid line = selected area. Rust dashed line = comparison. Earlier quarter: ' + month(dateOf(state.baseline)) + '.';
+  // Rscript analysis/site.R: comparison(). These are net changes, not entries or exits.
+  const parts = chosenAreas().map(area => {
+    const start = sourceRow(area, state.baseline), end = sourceRow(area, state.date);
+    if (!start || !end) return areaName(area) + ': unavailable';
+    if (state.measure === 'share' && state.historyScale !== 'index') {
+      return areaName(area) + ': ' + signed(100 * (selectedCount(end) / end.cases - selectedCount(start) / start.cases)) + ' percentage points';
+    }
+    const delta = selectedCount(end) - selectedCount(start);
+    const growth = changePercent(selectedCount(start), selectedCount(end));
+    return areaName(area) + ': ' + d3.format('+,')(delta) + ' cases' +
+      (growth === null ? ' (zero starting value)' : ' (' + signed(growth) + '%)');
+  });
+  $('history-readout').textContent = state.baseline === state.date ? 'Choose two different dates to compare change.' : parts.join('. ') + '.';
+
   svg.on('click', event => {
     const date = x.invert(d3.pointer(event)[0]);
-    setDate(dates[d3.bisector(d => dateOf(d)).center(dates, date)]);
+    const available = dates.filter(d => d >= state.baseline);
+    setDate(available[d3.bisector(d => dateOf(d)).center(available, date)]);
   });
 }
+// R: comparison() for each category; the differences sum to the total difference.
 function renderChanges() {
   $('change-grid').replaceChildren();
   const cats = categories();
@@ -445,55 +601,85 @@ function renderChanges() {
         parts.forEach((part, i) => text.append('tspan').attr('x', 0).attr('dy', i ? 14 : -7).text(part));
       } else text.text(label);
       g.append('rect').attr('x', Math.min(x(0), x(change))).attr('y', y(key) - 5)
-        .attr('width', Math.abs(x(change) - x(0))).attr('height', 10).attr('fill', palette[i]);
+        .attr('width', Math.abs(x(change) - x(0))).attr('height', 10).attr('fill', palette[i])
+        .attr('opacity', state.group === 'all' || state.group === key ? 1 : .3);
       g.append('text').attr('x', width - 2).attr('y', y(key) + 4).attr('text-anchor', 'end')
         .style('font-size', '12px').text(d3.format('+,')(change));
     });
     svg.append('text').attr('x', 0).attr('y', 208).text('Total change ' + d3.format('+,')(pair.end.cases - pair.start.cases) + ' cases');
   }
 }
+// Rscript analysis/site.R: population_ranks(), including category-specific ties.
 function renderRanks() {
-  const rows = context.rates.filter(d => d.programme === state.programme && d.year === state.populationYear);
-  if (!rows.length) { empty('rank-bridge', 'No population comparison for this year.'); return; }
-  const {svg, width} = chart('rank-bridge', 610, 'Area rankings by total cases and approximate cases per 1,000 residents', 900);
-  const x1 = width * .37, x2 = width * .64;
-  const y = d3.scaleLinear().domain([1, 15]).range([65, 555]);
-  svg.append('text').attr('x', x1).attr('y', 20).attr('text-anchor', 'end').text('Total cases');
-  svg.append('text').attr('x', x2).attr('y', 20).text('Cases per 1,000 residents');
-  svg.append('text').attr('x', x1).attr('y', 40).attr('text-anchor', 'end').style('fill', '#62645e').text('All case categories · highest first');
-  const sorted = rows.slice().sort((a, b) => Number(chosenAreas().includes(a.area)) - Number(chosenAreas().includes(b.area)));
-  for (const row of sorted) {
+  const rows = rateRows();
+  const earlier = rateRows(state.baseline);
+  $('population-rows').replaceChildren();
+  $('population-readout').hidden = !rows.length || !earlier.length;
+  $('population-scope').textContent = groupName() + ' · ' + state.programme + ' · ' + month(dateOf(state.date));
+  if (!rows.length || !earlier.length) {
+    empty('rank-bridge', 'Population comparisons need June snapshots from 2003–2025. Choose matching June dates in Change selection.');
+    $('rank-finding').textContent = '';
+    return;
+  }
+  // One chart, kept at a readable width; narrow screens scroll rather than shrink labels.
+  const {svg, width} = chart('rank-bridge', 610, 'Rankings for ' + groupName() + ', ' + month(dateOf(state.date)), 1000);
+  const x1 = width * .32, x2 = width * .64;
+  const y = d3.scaleLinear().domain([1, 15]).range([70, 560]);
+  svg.append('text').attr('x', x1).attr('y', 22).attr('text-anchor', 'end').text('Number of cases');
+  svg.append('text').attr('x', x2).attr('y', 22).text('Cases per 1,000 residents');
+  svg.append('text').attr('x', x1).attr('y', 44).attr('text-anchor', 'end').text('Highest first · ' + month(dateOf(state.date)));
+  const ordered = rows.slice().sort((a, b) => Number(chosenAreas().includes(a.area)) - Number(chosenAreas().includes(b.area)));
+  for (const row of ordered) {
     const active = chosenAreas().includes(row.area);
     const line = svg.append('path').attr('class', 'rank-link')
-      .attr('d', 'M' + x1 + ',' + y(row.count_rank) + ' C' + (width / 2) + ',' + y(row.count_rank) + ' ' + (width / 2) + ',' + y(row.rate_rank) + ' ' + x2 + ',' + y(row.rate_rank))
+      .attr('d', `M${x1},${y(row.count_rank)} C${width / 2},${y(row.count_rank)} ${width / 2},${y(row.rate_rank)} ${x2},${y(row.rate_rank)}`)
       .attr('stroke', areaColour(row.area)).attr('stroke-opacity', active ? 1 : .45)
       .attr('stroke-width', active ? 3 : 1.5).attr('tabindex', 0).attr('role', 'button')
-      .attr('aria-label', row.area + ' ' + areaName(row.area) + ', total ' + number(row.cases) + ', per 1,000 ' + percent(row.rate))
+      .attr('aria-label', areaName(row.area) + ', ' + number(row.value) + ' cases, ' + d3.format('.2f')(row.rate) + ' per 1,000 residents')
       .on('click', () => choose(row.area)).on('keydown', event => keyboardClick(event, () => choose(row.area)));
-    line.append('title').text(areaName(row.area) + ' · ' + number(row.cases) + ' cases · population ' + number(row.population) + ' · ' + percent(row.rate) + ' per 1,000');
+    line.append('title').text(areaName(row.area) + ' · count rank ' + row.count_rank + ' · population rank ' + row.rate_rank);
     for (const [x, key, anchor, label] of [
-      [x1 - 12, 'count_rank', 'end', shortName(row.area) + '  ' + number(row.cases)],
-      [x2 + 12, 'rate_rank', 'start', percent(row.rate) + '  ' + shortName(row.area)]
+      [x1 - 12, 'count_rank', 'end', shortName(row.area) + '  ' + number(row.value)],
+      [x2 + 12, 'rate_rank', 'start', d3.format('.2f')(row.rate) + '  ' + shortName(row.area)]
     ]) {
       const tied = rows.filter(d => d[key] === row[key]).sort((a, b) => areaName(a.area).localeCompare(areaName(b.area)));
       const offset = (tied.findIndex(d => d.area === row.area) - (tied.length - 1) / 2) * 17;
-      if (offset) svg.append('line').attr('x1', x).attr('y1', y(row[key]) + offset)
-        .attr('x2', anchor === 'end' ? x1 : x2).attr('y2', y(row[key])).attr('stroke', '#999');
       svg.append('text').attr('class', 'rank-label').attr('x', x).attr('y', y(row[key]) + offset + 4).attr('text-anchor', anchor)
         .style('fill', active ? areaColour(row.area) : '#62645e').style('font-size', '12px')
-        .style('font-weight', active ? 'bold' : 'normal').text(label)
-        .on('click', () => choose(row.area));
+        .style('font-weight', active ? 'bold' : 'normal').text(row[key] + ' · ' + label).on('click', () => choose(row.area));
     }
   }
-  const selected = rows.find(d => d.area === state.area);
-  const rankText = key => {
-    const tied = rows.filter(d => d[key] === selected[key]).length;
-    return tied > 1 ? 'joint ' + (selected[key] - (tied - 1) / 2) : selected[key];
-  };
-  $('rank-finding').textContent = selected ? areaName() + ' ranks ' + rankText('count_rank') +
-    ' by total ' + state.programme + ' cases and ' + rankText('rate_rank') + ' using the exploratory population comparison in June ' + state.populationYear + '.' :
-    'Belleville has no assistance total in these files. Select a covered area to compare its rankings.';
+  $('population-caption').textContent = groupName() + ' · June ' + state.baseline.slice(0, 4) + ' → June ' + state.date.slice(0, 4);
+  for (const pair of populationPairs()) {
+    const tr = document.createElement('tr');
+    const growth = changePercent(pair.start.rate, pair.end.rate);
+    const values = [areaName(pair.area), signed(100 * (pair.end.population / pair.start.population - 1)) + '%',
+      d3.format('.2f')(pair.start.rate) + ' → ' + d3.format('.2f')(pair.end.rate), growth === null ? 'Unavailable: zero baseline' : signed(growth) + '%'];
+    values.forEach(value => { const td = document.createElement('td'); td.textContent = value; tr.append(td); });
+    $('population-rows').append(tr);
+  }
+  $('rank-finding').textContent = populationFinding();
 }
+function populationFinding() {
+  const pairs = populationPairs();
+  if (state.baseline === state.date) return 'Choose two different dates to compare change.';
+  if (!pairs.length) return 'Choose covered areas and matching June dates for the population comparison.';
+  // R: comparison() and population_ranks(). Compare unrounded ratios, not rank positions.
+  const comparisons = pairs.map(d => areaName(d.area) + ': cases grew ' +
+    (d.end.rate > d.start.rate ? 'faster than' : d.end.rate < d.start.rate ? 'more slowly than' : 'at the same pace as') + ' population');
+  // Use a direct description when either count fell; "grew" would then be misleading.
+  pairs.forEach((d, i) => {
+    if (d.start.value === 0 || d.end.value <= d.start.value || d.end.population <= d.start.population) comparisons[i] = areaName(d.area) + ': cases per resident ' +
+      (d.end.rate > d.start.rate ? 'rose' : d.end.rate < d.start.rate ? 'fell' : 'were unchanged');
+  });
+  let result = comparisons.join('. ') + '.';
+  if (pairs.length === 2 && pairs[0].end.rate !== pairs[1].end.rate) {
+    const higher = pairs[0].end.rate > pairs[1].end.rate ? pairs[0] : pairs[1];
+    result += ' ' + areaName(higher.area) + ' has the higher ratio at the later date.';
+  }
+  return result;
+}
+
 function contextSource(id, label) {
   const p = $('context-source');
   p.replaceChildren();
@@ -504,30 +690,50 @@ function contextSource(id, label) {
 }
 function renderContext() {
   $('context-chart').className = 'context-chart ' + state.contextView;
+  $('context-chart').hidden = state.contextView === 'none';
+  for (const id of ['context-heading', 'context-explanation', 'context-finding', 'context-limit', 'context-source']) $(id).textContent = '';
+  $('cerb-note').hidden = true;
   if (state.contextView === 'income') renderIncome();
   if (state.contextView === 'disability') renderDisability();
   if (state.contextView === 'employment') renderEmployment();
 }
+function padded(values, low = 0, high = Infinity) {
+  const [min, max] = d3.extent(values);
+  const pad = Math.max((max - min) * .12, .5);
+  return [Math.max(low, min - pad), Math.min(high, max + pad)];
+}
+
 function renderIncome() {
-  const key = state.group === 'all' ? 'ftsp' : state.group;
-  const label = state.group === 'all' ? 'Single-parent cases' : groupName();
+  // Rscript analysis/site.R: annual_shares(); all cases have no category composition to compare.
+  if (state.group === 'all') { empty('context-chart', 'Choose a case category in step 2 for the income comparison.'); return; }
+  const key = state.group;
+  const label = groupName();
   const year = state.contextYear;
   const annual = data.cases.filter(d => d.programme === state.programme && d.date.startsWith(String(year)));
   const shares = new Map([...d3.group(annual, d => d.area)].filter(([, rows]) => rows.length === 4)
     .map(([area, rows]) => [area, 100 * d3.sum(rows, d => d[key]) / d3.sum(rows, d => d.cases)]));
   const rows = context.income.filter(d => d.year === year && d.low_income !== null && shares.has(d.area))
     .map(d => ({...d, share: shares.get(d.area)}));
-  $('context-explanation').textContent = label + ' as a share of the average quarterly ' + state.programme +
-    ' caseload in ' + year + ', alongside the low-income percentage of tax filers and dependants in the same year. Area definitions can differ between sources.';
+  $('context-heading').textContent = label + ' and low income · ' + state.programme + ' · ' + year;
+  $('context-explanation').textContent = 'Each dot is an area. Right: higher low-income percentage. Up: a larger share of the selected case category.';
+  $('context-limit').textContent = 'Area income figures do not identify the incomes of assistance families.';
   contextSource('11100018', 'low income');
   if (!rows.length) { empty('context-chart', 'This year falls outside the assistance series. Choose 2003 or later.'); $('context-finding').textContent = ''; return; }
-  const {svg, width, height} = chart('context-chart', 420, 'Low income and caseload composition in ' + year);
-  const x = d3.scaleLinear().domain([0, Math.ceil(d3.max(rows, d => d.low_income) / 5) * 5]).range([62, width - 24]);
-  const y = d3.scaleLinear().domain([0, Math.min(100, Math.ceil(d3.max(rows, d => d.share) / 10) * 10)]).range([height - 55, 55]);
+  const {svg, width, height} = chart('context-chart', 420, 'Low income and caseload composition in ' + year, 340);
+  // Position, rather than bar length, carries the values. Fit all areas, not just the pair.
+  const x = d3.scaleLinear().domain(padded(rows.map(d => d.low_income), 0, 100)).range([62, width - 24]);
+  const y = d3.scaleLinear().domain(padded(rows.map(d => d.share), 0, 100)).range([height - 55, 55]);
   svg.append('g').attr('transform', 'translate(0,' + (height - 55) + ')').call(d3.axisBottom(x).ticks(5).tickFormat(d => d + '%'));
   svg.append('g').attr('transform', 'translate(62,0)').call(d3.axisLeft(y).ticks(4).tickFormat(d => d + '%').tickSize(-(width - 86)));
-  svg.append('text').attr('x', 62).attr('y', 18).text(width < 550 ? 'Selected category (% of cases)' : label + ' (% of cases)');
-  svg.append('text').attr('x', width / 2).attr('y', height - 10).attr('text-anchor', 'middle').text(width < 550 ? 'In low income (%)' : 'Tax filers and dependants in low income (%)');
+  const title = svg.append('text').attr('x', 62).attr('y', 18);
+  const titleText = label + ' (% of ' + state.programme + ' cases)';
+  title.text(titleText);
+  if (title.node().getComputedTextLength() > width - 75) {
+    title.text(null);
+    title.append('tspan').attr('x', 62).text(label);
+    title.append('tspan').attr('x', 62).attr('dy', 16).text('(% of ' + state.programme + ' cases)');
+  }
+  svg.append('text').attr('x', width / 2).attr('y', height - 10).attr('text-anchor', 'middle').text('Tax filers and dependants in low income (%)');
   const occupied = [];
   const ordered = rows.slice().sort((a, b) => Number(chosenAreas().includes(a.area)) - Number(chosenAreas().includes(b.area)));
   for (const row of ordered) {
@@ -561,101 +767,129 @@ function renderIncome() {
   }
   const selected = chosenAreas().map(area => rows.find(d => d.area === area)).filter(Boolean);
   $('context-finding').textContent = selected.map(d => areaName(d.area) + ' · ' + percent(d.low_income) +
-    '% in low income, ' + percent(d.share) + '% ' + label.toLowerCase()).join('. ') +
+    '% in low income; ' + percent(d.share) + '% of ' + state.programme + ' cases in this category').join('. ') +
     (selected.length ? '. ' : 'No matching income and assistance values for the selected places. ') +
-    'Select a point to follow its area through the page.';
+    '';
 }
+// Rscript analysis/site.R: disability_check(); reference period and denominator are fixed here.
 function renderDisability() {
   const year = state.contextYear;
-  const rows = context.disability.filter(d => d.year === year && d.value !== null).sort((a, b) => b.value - a.value);
-  $('context-explanation').textContent = year + ' survey estimates for people aged 15 and over in private dwellings. Lines show published 95% confidence intervals. An asterisk marks an estimate to use with caution. Ottawa is unavailable here because the published estimate includes Quebec.';
-  contextSource('13100750', 'disability');
-  const {svg, width} = chart('context-chart', 490, 'Disability estimates with 95% confidence intervals in ' + year);
-  const left = width < 550 ? 150 : 240;
-  const x = d3.scaleLinear().domain([0, 60]).range([left, width - 30]);
-  const y = d3.scalePoint().domain(rows.map(d => d.area)).range([22, 440]);
-  svg.append('g').attr('transform', 'translate(0,462)').call(d3.axisBottom(x).ticks(4).tickFormat(d => d + '%'));
-  for (const row of rows) {
+  const rates = rateRows(year + '-06-30', 'ODSP', 'all');
+  const rows = context.disability.filter(d => d.year === year && d.value !== null)
+    .map(d => ({...d, rate: rates.find(r => r.area === d.area)?.rate})).filter(d => d.rate !== undefined);
+  const result = guide.disability.find(d => d.year === year);
+  $('context-heading').textContent = 'Disability and all ODSP cases · ' + year + ' · ' + rows.length + ' areas';
+  $('context-explanation').textContent = 'June cases / July population. Horizontal lines show survey 95% confidence intervals; * means use with caution. This view always uses all ODSP cases.';
+  $('context-limit').textContent = 'Different populations and unconfirmed assistance boundaries limit this comparison. It does not measure eligibility or unmet need.';
+  const missing = chosenAreas().filter(area => !rows.some(d => d.area === area));
+  if (missing.length) $('context-limit').textContent += ' ' + missing.map(area => areaName(area) + ': no comparable pair of values').join('; ') + '.';
+  contextSource('13100750', 'disability survey; population source in Methods');
+  const {svg, width, height} = chart('context-chart', 440, 'Disability survey and ODSP cases per resident in ' + year, 340);
+  // Use interval bounds as well as point estimates so uncertainty stays in view.
+  const x = d3.scaleLinear().domain(padded(rows.flatMap(d => [d.lower, d.upper]), 0, 100)).range([65, width - 30]);
+  const y = d3.scaleLinear().domain(padded(rows.map(d => d.rate))).range([height - 60, 55]);
+  svg.append('g').attr('transform', 'translate(0,' + (height - 60) + ')').call(d3.axisBottom(x).ticks(5));
+  svg.append('g').attr('transform', 'translate(65,0)').call(d3.axisLeft(y).ticks(5).tickSize(-(width - 95)));
+  svg.append('text').attr('x', 65).attr('y', 22).text('All ODSP cases per 1,000 residents');
+  svg.append('text').attr('x', width / 2).attr('y', height - 12).attr('text-anchor', 'middle').text('People aged 15+ reporting a disability (%)');
+  const ordered = rows.slice().sort((a, b) => Number(chosenAreas().includes(a.area)) - Number(chosenAreas().includes(b.area)));
+  const labelBoxes = [];
+  for (const row of ordered) {
     const active = chosenAreas().includes(row.area);
     const colour = active ? areaColour(row.area) : '#969c9e';
-    const g = svg.append('g').attr('role', 'button').attr('tabindex', 0)
-      .attr('aria-label', areaName(row.area) + ' ' + row.value + '%, 95% interval ' + row.lower + ' to ' + row.upper + (row.flag === 'E' ? ', use with caution' : ''))
-      .on('click', () => choose(row.area)).on('keydown', event => keyboardClick(event, () => choose(row.area)));
-    let name = areaName(row.area);
-    if (width < 550) name = name.replace('Kitchener-Cambridge-Waterloo', 'Kitchener–Cambridge–Waterloo').replace('St. Catharines-Niagara', 'St. Catharines–Niagara');
-    const nameText = g.append('text').attr('x', left - 10).attr('y', y(row.area) + 4).attr('text-anchor', 'end')
-      .style('font-size', '12px').style('fill', active ? colour : '#62645e');
-    if (width < 550 && row.area === '541') {
-      nameText.append('tspan').attr('x', left - 10).attr('dy', -6).text('Kitchener–Cambridge–');
-      nameText.append('tspan').attr('x', left - 10).attr('dy', 13).text('Waterloo' + (row.flag === 'E' ? '*' : ''));
-    } else nameText.text(name + (row.flag === 'E' ? '*' : ''));
-    g.append('line').attr('x1', x(row.lower)).attr('x2', x(row.upper)).attr('y1', y(row.area)).attr('y2', y(row.area))
-      .attr('stroke', colour).attr('stroke-width', active ? 4 : 2);
-    g.append('circle').attr('cx', x(row.value)).attr('cy', y(row.area)).attr('r', active ? 5 : 3).attr('fill', colour);
-    g.append('title').text(areaName(row.area) + ' ' + row.value + '% (' + row.lower + '–' + row.upper + '%)' + (row.flag === 'E' ? ', use with caution' : ''));
+    const description = areaName(row.area) + ': disability ' + percent(row.value) + '% (' + row.lower + '–' + row.upper + '%); ' +
+      percent(row.rate) + ' ODSP cases per 1,000' + (row.flag === 'E' ? '; use with caution' : '');
+    const g = svg.append('g').attr('role', 'button').attr('tabindex', 0).attr('aria-label', description)
+      .on('click', () => choose(row.area)).on('keydown', event => keyboardClick(event, () => choose(row.area)))
+      .on('pointermove', event => showTip(event, description)).on('focus', event => showTip(event, description))
+      .on('pointerleave', hideTip).on('blur', hideTip);
+    g.append('line').attr('x1', x(row.lower)).attr('x2', x(row.upper)).attr('y1', y(row.rate)).attr('y2', y(row.rate))
+      .attr('stroke', colour).attr('stroke-width', active ? 2.5 : 1).attr('opacity', active ? 1 : .6);
+    g.append('circle').attr('cx', x(row.value)).attr('cy', y(row.rate)).attr('r', active ? 6 : 4).attr('fill', colour);
+    if (row.flag === 'E') g.append('text').attr('x', x(row.value) + 8).attr('y', y(row.rate) - 2).text('*');
+    if (active) {
+      const label = g.append('text').style('fill', colour).text(areaName(row.area));
+      const box = label.node().getBBox();
+      const tx = Math.max(70, Math.min(width - box.width - 10, x(row.value) + 10));
+      let ty = y(row.rate) - 13;
+      if (labelBoxes.some(b => Math.abs(b.y - ty) < 20 && tx < b.x + b.width && b.x < tx + box.width)) ty = y(row.rate) + 23;
+      label.attr('x', tx).attr('y', ty);
+      labelBoxes.push({x: tx, y: ty, width: box.width});
+    }
   }
-  $('context-finding').textContent = chosenAreas().map(area => {
-    const row = rows.find(d => d.area === area);
-    return row ? areaName(area) + ' ' + percent(row.value) + '% (95% interval ' + percent(row.lower) + '–' + percent(row.upper) + '%)' : areaName(area) + ' has no comparable Ontario-only estimate';
-  }).join('. ') + '. Survey disability estimates provide area context for the selected school locations.';
+  $('context-finding').textContent = 'Areas with higher disability estimates tend to have more ODSP cases per resident (r = ' + d3.format('.2f')(result.r) + '). ' +
+    result.caution + ' of ' + result.n + ' survey estimates carry caution flags.';
 }
+
+// R: analysis/external.R (labour series) and analysis/site.R (employment comparisons).
 function renderEmployment() {
-  contextSource('14100459', 'unemployment');
-  const programmeRows = data.cases.filter(d => d.programme === 'OW' && chosenAreas().includes(d.area) && d.date >= '2011-01-01');
-  const labourRows = context.employment.filter(d => chosenAreas().includes(d.area) &&
-    d.month >= '2011-01' && d.month <= dates[dates.length - 1].slice(0, 7));
-  $('context-explanation').textContent = 'Ontario Works case counts above, unemployment rates below, on the same dates. Unemployment rates describe the labour force and use seasonally adjusted three-month moving averages. This view always shows Ontario Works. Reference lines follow the quarters chosen in the Change section.';
-  if (!programmeRows.length || !labourRows.length) {
-    empty('context-chart', 'No matching labour-market and Ontario Works series for this area.');
-    $('context-finding').textContent = '';
-    return;
+  contextSource('14100459', 'unemployment; OW from the course files');
+  const pandemic = state.employmentPeriod === 'pandemic';
+  const from = pandemic ? '2019-01-01' : state.baseline;
+  const to = pandemic ? '2021-12-31' : state.date;
+  $('context-heading').textContent = 'Ontario Works and unemployment · ' + (pandemic ? '2019–2021' : month(dateOf(from)) + ' → ' + month(dateOf(to)));
+  $('context-explanation').textContent = 'OW cases above; unemployment below. The same areas and dates appear in both panels. This view always shows Ontario Works.';
+  $('context-limit').textContent = 'Unemployment describes the labour force. Coinciding changes and policy dates do not establish a cause.';
+  if (from < '2011-01-01' || from === to) {
+    empty('context-chart', 'Choose two different dates from 2011 onwards for the labour-market comparison.'); return;
   }
-  const {svg, width} = chart('context-chart', 490, 'Ontario Works and unemployment histories');
-  const x = d3.scaleUtc().domain([dateOf('2011-01-01'), dateOf(dates[dates.length - 1])]).range([55, width - 20]);
+  const programmeRows = data.cases.filter(d => d.programme === 'OW' && chosenAreas().includes(d.area) && d.date >= from && d.date <= to);
+  const labourRows = context.employment.filter(d => chosenAreas().includes(d.area) && d.month >= from.slice(0, 7) && d.month <= to.slice(0, 7));
+  if (!programmeRows.length || !labourRows.length) { empty('context-chart', 'No matching OW and unemployment data for this area.'); return; }
+  const {svg, width} = chart('context-chart', 490, 'Ontario Works and unemployment histories', 340);
+  const x = d3.scaleUtc().domain([dateOf(from), dateOf(to)]).range([60, width - 25]);
   const panels = [
-    {rows: programmeRows, value: d => d.cases, date: d => dateOf(d.date), top: 30, bottom: 210, title: 'Ontario Works cases'},
-    {rows: labourRows, value: d => d.value, date: d => new Date(Date.UTC(+d.month.slice(0, 4), +d.month.slice(5), 0)), top: 280, bottom: 450, title: 'Unemployment rate (%)'}
+    {rows: programmeRows, value: d => d.cases, date: d => dateOf(d.date), top: 55, bottom: 215, title: 'Ontario Works cases'},
+    {rows: labourRows, value: d => d.value, date: d => new Date(Date.UTC(+d.month.slice(0, 4), +d.month.slice(5), 0)), top: 295, bottom: 450, title: 'Unemployment rate (%)'}
   ];
   for (const panel of panels) {
     const y = d3.scaleLinear().domain([0, d3.max(panel.rows, panel.value) * 1.1]).nice().range([panel.bottom, panel.top]);
-    svg.append('text').attr('x', 55).attr('y', panel.top - 12).text(panel.title);
-    svg.append('g').attr('transform', 'translate(55,0)').call(d3.axisLeft(y).ticks(3).tickFormat(d3.format('~s')).tickSize(-(width - 75)));
+    svg.append('text').attr('x', 60).attr('y', panel.top - 12).text(panel.title);
+    svg.append('g').attr('transform', 'translate(60,0)').call(d3.axisLeft(y).ticks(3).tickFormat(d3.format('~s')).tickSize(-(width - 85)));
     svg.append('g').attr('transform', 'translate(0,' + panel.bottom + ')').call(d3.axisBottom(x).ticks(width < 550 ? 3 : 6));
     for (const [area, rows] of d3.group(panel.rows, d => d.area)) {
       svg.append('path').datum(rows).attr('class', 'trace').attr('stroke', areaColour(area))
         .attr('stroke-dasharray', area === state.area ? null : '6 3')
         .attr('d', d3.line().defined(d => panel.value(d) !== null).x(d => x(panel.date(d))).y(d => y(panel.value(d))));
     }
-    for (const [date, dash] of [[state.baseline, '3 4'], [state.date, null]]) {
-      if (date >= '2011-01-01') svg.append('line').attr('x1', x(dateOf(date))).attr('x2', x(dateOf(date)))
-        .attr('y1', panel.top).attr('y2', panel.bottom).attr('stroke', '#666').attr('stroke-dasharray', dash);
-    }
   }
-  $('context-finding').textContent = month(dateOf(state.date)) + ' · ' + chosenAreas().map(area => {
-    const row = context.employment.find(d => d.area === area && d.month === state.date.slice(0, 7));
-    const ow = programmeRows.find(d => d.area === area && d.date === state.date);
-    const earlier = context.employment.find(d => d.area === area && d.month === state.baseline.slice(0, 7));
-    const earlierOW = programmeRows.find(d => d.area === area && d.date === state.baseline);
-    const changes = row && earlier && ow && earlierOW && row.value !== null && earlier.value !== null ?
-      '. Since ' + month(dateOf(state.baseline)) + ': ' + d3.format('+.1f')(row.value - earlier.value) +
-      ' percentage points, ' + d3.format('+,')(ow.cases - earlierOW.cases) + ' OW cases' : '';
-    return areaName(area) + ' ' + (row && row.value !== null ? percent(row.value) + '% unemployed' + (row.flag ? ' (' + row.flag + ')' : '') : 'unemployment unavailable') +
-      (ow ? ', ' + number(ow.cases) + ' OW cases' : '') +
-      (row && row.se !== null ? ' (rate standard error ' + percent(row.se) + ' percentage points)' : '') + changes;
-  }).join('. ') + '.';
+  // Source: canada.ca CERB announcement, 6 April 2020; link beside the chart.
+  // A neutral annotation gives timing without attributing the observed fall to one cause.
+  const cerb = '2020-04-06';
+  if (from <= cerb && to >= cerb) {
+    const px = x(dateOf(cerb));
+    svg.append('line').attr('x1', px).attr('x2', px).attr('y1', 29).attr('y2', 215).attr('stroke', '#777').attr('stroke-dasharray', '3 3');
+    const note = svg.append('text').attr('y', 17).text('CERB applications open · Apr 2020');
+    note.attr('x', Math.max(10, Math.min(width - note.node().getComputedTextLength() - 10, px + 8)));
+    $('cerb-note').hidden = false;
+  }
+  svg.append('text').attr('x', width / 2).attr('y', 484).attr('text-anchor', 'middle').text('Year');
+  const earlier = pandemic ? '2019-06-30' : from, later = pandemic ? '2020-06-30' : to;
+  const findings = chosenAreas().map(area => {
+    const start = sourceRow(area, earlier, 'OW'), end = sourceRow(area, later, 'OW');
+    const u1 = context.employment.find(d => d.area === area && d.month === earlier.slice(0, 7));
+    const u2 = context.employment.find(d => d.area === area && d.month === later.slice(0, 7));
+    if (!start || !end || u1?.value == null || u2?.value == null) return areaName(area) + ': unavailable';
+    return areaName(area) + ': unemployment ' + percent(u1.value) + '% → ' + percent(u2.value) +
+      '%; OW cases ' + d3.format('+,')(end.cases - start.cases);
+  });
+  $('context-finding').textContent = (pandemic ? 'June 2019 → June 2020. ' : '') + findings.join('. ') + '.';
 }
+// Rscript analysis/site.R: school crosswalk. Keep original IDs and suppression intact.
 function renderSchools() {
-  const all = $('all-schools').checked;
+  const all = state.allSchools;
   const matches = schoolRows();
-  const rows = matches.filter(d => all || chosenAreas().some(area => area === 'outside' ?
-    d.status === 'Outside assistance coverage' : d.area === area));
+  const rows = matches.filter(d => all || chosenAreas().some(area => schoolInArea(d, area)));
   rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   $('school-rows').replaceChildren();
   $('school-rows').closest('table').classList.toggle('no-results', !rows.length);
   const filters = [state.code === 'all' ? 'All four codes' : state.code,
     state.stage === 'all' ? 'both stages' : state.stage, state.year.replace('-', '–')].join(' · ');
-  $('school-summary').textContent = rows.length + ' school ' + (rows.length === 1 ? 'entry' : 'entries') + ' · ' +
+  $('school-summary').textContent = schoolLabel(rows) + ' · ' + rows.length + ' source entries · ' +
     (all ? 'all areas' : chosenAreas().map(areaName).join(' and ')) + ' · ' + filters;
+  if (chosenAreas().includes('505') && state.year > '2018-2019') {
+    $('school-summary').textContent += '. Centre Jules-Léger is not listed in this year’s file; this is not evidence of no provision.';
+  }
   for (const row of rows) {
     const tr = document.createElement('tr');
     const title = document.createElement('td');
@@ -673,7 +907,8 @@ function renderSchools() {
     }
     const location = document.createElement('span');
     location.className = 'record-note';
-    location.textContent = row.status === 'Matched' ? names.get(row.area) : row.status;
+    location.textContent = row.status === 'Matched' ? names.get(row.area) :
+      row.status === 'Coordinates unavailable' ? row.status : 'Caseload data unavailable';
     tr.children[3].append(location);
     $('school-rows').append(tr);
   }
@@ -684,7 +919,9 @@ function renderSchools() {
     td.className = 'empty';
     const message = document.createElement('p');
     const scope = all ? 'any area' : chosenAreas().map(areaName).join(' or ');
-    message.textContent = 'No school entries match these filters in ' + scope + '.';
+    message.textContent = chosenAreas().includes('505') && state.year > '2018-2019' ?
+      'Centre Jules-Léger is not listed in this year’s file. This does not establish an absence of provision.' :
+      'No selected schools are listed in ' + scope + '.';
     if (matches.length) {
       const cities = [...new Set(matches.map(d => d.city))].sort();
       const where = cities.length <= 4 ? new Intl.ListFormat('en-GB').format(cities) : 'other places';
@@ -696,7 +933,7 @@ function renderSchools() {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = 'Show ' + (matches.length === 1 ? 'the matching school' : 'all ' + matches.length + ' matches');
-      button.addEventListener('click', () => { $('all-schools').checked = true; renderSchools(); $('all-schools').focus({preventScroll: true}); });
+      button.addEventListener('click', () => { state.allSchools = true; render(); $('all-schools').focus({preventScroll: true}); });
       actions.append(button);
     }
     if (state.code !== 'all' || state.stage !== 'all') {
@@ -714,33 +951,64 @@ function renderSchools() {
     $('school-rows').append(tr);
   }
 }
+// Rscript analysis/site.R: comparison() and population_ranks() back the final request.
+function renderNext() {
+  const pairs = populationPairs();
+  $('final-finding').textContent = pairs.length ? populationFinding() :
+    'Compare the selected counts and shares. Matching June dates are needed to check population growth.';
+  if (!state.compare || state.area === 'outside') {
+    $('next-request').textContent = 'Choose two covered areas before preparing a comparison.';
+    return;
+  }
+  const subjects = {family: 'entries, closures and family-type changes', age: 'entries, closures and a finer applicant-age breakdown',
+    size: 'entries, closures and changes in family size', duration: 'entries, closures and movement between duration bands'};
+  $('next-request').textContent = 'Ask both areas for ' + subjects[state.breakdown] + ' over the same period.';
+}
 function render() {
   const focused = document.activeElement;
-  const parentId = focused.closest('[id]')?.id;
+  const groupKey = focused.dataset?.group;
+  const cardArea = focused.closest('.profile-card')?.dataset.area;
   const focusLabel = focused.getAttribute('aria-label');
-  const buttonText = focused.tagName === 'BUTTON' ? focused.textContent : null;
-  const focusHost = focused.closest('#map, #comparison, #profile-grid, #group-key, #change-grid, #rank-bridge, #context-chart')?.id;
+  const focusHost = focused.closest('#map, #comparison, #profile-grid, #change-grid, #rank-bridge, #context-chart')?.id;
   syncControls();
-  $('selection-status').textContent = (state.programme === 'OW' ? 'Ontario Works' : 'Ontario Disability Support Program') +
-    ' · ' + month(dateOf(state.date)) + ' · ' + groupName() + ' · ' + areaName() +
-    (state.compare ? ' (blue) and ' + areaName(state.compare) + ' (rust)' : '');
-  renderMap();
-  renderComparison();
-  renderProfiles();
-  renderHistory();
-  renderChanges();
-  renderRanks();
-  renderContext();
-  renderSchools();
+  const status = $('selection-status');
+  status.replaceChildren();
+  status.append(state.programme + ' · ');
+  chosenAreas().forEach((area, i) => {
+    const span = document.createElement('span'); span.className = 'selected-place';
+    const swatch = document.createElement('i'); swatch.style.borderColor = areaColour(area);
+    if (i) swatch.style.borderTopStyle = 'dashed';
+    swatch.setAttribute('aria-hidden', 'true'); span.append(swatch, areaName(area));
+    status.append(span, ' · ');
+  });
+  status.append(month(dateOf(state.baseline)) + ' → ' + month(dateOf(state.date)) + ' · ' + groupName());
+  const visible = id => $(id).getClientRects().length > 0;
+  if (visible('explore')) { renderMap(); renderComparison(); renderSchools(); }
+  if (visible('profiles')) renderProfiles();
+  if (visible('history-section')) {
+    $('history-scope').textContent = groupName() + ' · ' + state.programme + ' · ' + month(dateOf(state.baseline)) + ' → ' + month(dateOf(state.date));
+    if (state.changeView === 'history') {
+      renderHistory();
+      if ($('history-options').open) renderChanges();
+    } else renderRanks();
+  }
+  if (visible('context')) renderContext();
+  renderNext();
+  if (ready) syncURL();
   if (!document.contains(focused) && focusHost) {
-    const replacement = [...$(focusHost).querySelectorAll('[tabindex], button')]
-      .find(el => focusLabel ? el.getAttribute('aria-label') === focusLabel : el.textContent === buttonText);
+    const replacement = [...$(focusHost).querySelectorAll('[tabindex], button')].find(el =>
+      groupKey ? el.dataset.group === groupKey && el.closest('.profile-card')?.dataset.area === cardArea :
+        focusLabel && el.getAttribute('aria-label') === focusLabel);
     replacement?.focus({preventScroll: true});
-  } else if (parentId && focused.tagName === 'SELECT') $(parentId)?.focus({preventScroll: true});
+  }
 }
+
 let resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(render, 150);
 });
+// Leave the opening in view on first load; shared links retain their own section anchor.
+let ready = false;
 render();
+ready = true;
