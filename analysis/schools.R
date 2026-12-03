@@ -166,7 +166,6 @@ added <- data.frame(year = u$year, id = u$school_number, name = u$school_name,
   programme_period = ifelse(listed$id == "927430", "2026-2027", "Undated listing"),
   role_source = listed$role_source, provision = listed$provision, source_label = listed$source_label)
 programmes <- rbind(programmes, added)
-programmes$checked <- "2026-12-03"
 programmes$street <- latest_raw$street[match(programmes$id, latest_raw$school_number)]
 pm <- sapply(geo$features, function(f) inside(programmes$lon, programmes$lat, f$geometry))
 stopifnot(all(rowSums(pm) == 1))

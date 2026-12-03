@@ -334,7 +334,7 @@ function syncControls() {
   $('support-rent').value = state.supportRent;
   $('programme-note').textContent = state.year !== '2024-2025' ?
     'Current hearing-programme listings are shown with the 2024–25 locations only.' :
-    schoolSupport.programmes.length + ' board-reported hearing sites across ' + new Set(schoolSupport.programmes.map(d => d.board)).size + ' boards. Listings checked 3 Dec 2026; locations and Ministry codes: 2024–25. Each site gives its programme period and source.';
+    schoolSupport.programmes.length + ' board-reported hearing sites across ' + new Set(schoolSupport.programmes.map(d => d.board)).size + ' boards. Locations and Ministry codes: 2024–25. Each site gives its programme period and source.';
   $('programme-key').hidden = state.year !== '2024-2025' || !['all', 'Deaf'].includes(state.code);
   const period = populationWindow(), end = period.end.slice(0, 4);
   optionList('population-start', populationYears.filter(y => y <= end).map(y => [y, y]));
@@ -1327,7 +1327,7 @@ function renderSchools() {
       const note = document.createElement('p'); note.className = 'small-note';
       const a = document.createElement('a'); a.href = entries[0].role_source;
       a.textContent = entries[0].source_label; note.append(a,
-        '. Checked 3 Dec 2026. Ministry code and location are from the 2024–25 course file. This is not a Deaf school designation.');
+        '. Ministry code and location are from the 2024–25 course file. This is not a Deaf school designation.');
       school.append(note);
     }
     $('school-rows').append(school);

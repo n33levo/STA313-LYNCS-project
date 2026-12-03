@@ -45,7 +45,7 @@ The optional programme layer uses TDSB's complete named DHH intensive-support si
 | Northern Secondary School | 930768 | Not applicable |
 | York Humber High School | 954640 | Vocational/Occupational |
 
-The layer now includes eleven further sites, each linked to a school or board source checked on 3 December 2026:
+The layer now includes eleven further sites, each linked to a school or board source:
 
 | Board | Added sites | School IDs | Evidence |
 | --- | --- | --- | --- |
