@@ -1,8 +1,14 @@
 name: Publish webpage
 on:
   workflow_dispatch:
+  push:
+    branches: [main, nsarkar/reworks]
+    paths:
+      - 'site/**'
+      - '.github/workflows/pages.yml'
 permissions:
   contents: read
+  pull-requests: read
   pages: write
   id-token: write
 concurrency:
@@ -13,13 +19,44 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}${{ steps.preview.outputs.enabled == 'true' && 'preview/pr-2/' || '' }}
     steps:
-      - uses: actions/checkout@v6
+      # Keep the published main site and the review copy in one Pages deployment.
+      - name: Read PR 2
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          preview_commit=$(gh api repos/${{ github.repository }}/pulls/2 --jq 'select(.state == "open") | .head.sha')
+          if [ -n "$preview_commit" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "ref=$preview_commit" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out main site
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          path: main-site
+      - name: Check out review site
+        if: steps.preview.outputs.enabled == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.preview.outputs.ref }}
+          path: review-site
+      - name: Prepare pages
+        run: |
+          mkdir -p public
+          cp -a main-site/site/. public/
+          if [ "${{ steps.preview.outputs.enabled }}" = "true" ]; then
+            mkdir -p public/preview/pr-2
+            cp -a review-site/site/. public/preview/pr-2/
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: public
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4

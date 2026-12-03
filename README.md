@@ -8,6 +8,8 @@ Choose two places, compare their caseloads and follow a category through the his
 
 ## Run
 
+[Open the PR #2 preview](https://n33levo.github.io/STA313-LYNCS-project/preview/pr-2/) to review the changes in your browser. No local setup is needed. Site changes pushed to `nsarkar/reworks` refresh the preview; the main site stays at its usual address.
+
 From the repository folder, run:
 
 ```sh
@@ -62,4 +64,4 @@ web/
 └── scratch/               Source downloads and rough work; ignored
 ```
 
-Review changes through a PR. After merging, run the Pages workflow to publish `site/`.
+Review changes through a PR. The Pages workflow publishes `main` at the root and the open PR #2 at `preview/pr-2/`. It runs on site changes to either branch, or manually. Once PR #2 closes, the next deployment removes its preview.
