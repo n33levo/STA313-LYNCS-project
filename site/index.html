@@ -97,6 +97,7 @@
     <div class="view-tabs" role="group" aria-label="Change view"><button type="button" data-change="history">Cases through time</button><button type="button" data-change="population">Counts and population</button></div>
     <div id="history-view"><div class="local-controls"><label>Earlier quarter<select id="baseline"></select></label><label>Later quarter<select id="date"></select></label></div><div id="history" class="history"></div><div id="history-readout" class="finding" aria-live="polite"></div><p id="change-insight" class="small-note"></p><p class="small-note">Snapshots show net changes, not individual entries and exits. ↑ / ↓ mean increase / decrease, not better / worse.</p>
       <details id="history-options"><summary>Explore the history</summary><div class="history-controls"><label class="inline-label" id="measure-label">Measure<select id="measure"><option value="cases">Number of cases</option><option value="share">Share of all cases (%)</option></select></label><label class="inline-label">Scale<select id="history-scale"><option value="level">Original values</option><option value="index">Case count: earlier quarter = 100</option></select></label></div>
+        <div id="change-key" class="chart-key" role="group" aria-label="Category colours"></div><p id="change-reading" class="small-note"></p>
         <div id="change-grid" class="change-grid"></div><p class="small-note">Category changes add to the total change in cases. They do not track people switching categories.</p>
       </details>
       <details id="other-changes" class="research-detail"><summary>Other changes in these areas</summary><p class="small-note">The largest share change in each other breakdown, using the same programme and dates. Separate breakdowns do not identify joint groups.</p><div id="other-change-findings"></div></details>
@@ -123,7 +124,7 @@
       <details id="context-year-label" hidden><summary>Change reference year</summary><label>Year<select id="context-year"></select></label></details>
       <label id="employment-period-label" class="inline-label" hidden>Period<select id="employment-period"><option value="pandemic">2019–2021</option><option value="selection">Selected dates</option></select></label>
     </div>
-    <h3 id="context-heading"></h3><p id="context-explanation" class="small-note"></p><div id="context-chart" class="context-chart"></div><div id="context-finding" class="finding" aria-live="polite"></div><p id="context-limit" class="small-note"></p><p id="context-source" class="small-note"></p>
+    <h3 id="context-heading"></h3><p id="context-explanation" class="small-note"></p><div id="context-key" class="chart-key" role="group" aria-label="Chart legend" hidden></div><div id="context-chart" class="context-chart"></div><div id="context-finding" class="finding" aria-live="polite"></div><p id="context-limit" class="small-note"></p><p id="context-source" class="small-note"></p>
     <div id="spending-context" hidden>
       <label class="inline-label">Fiscal year<select id="spending-year"><option>2024-25</option><option>2025-26</option></select></label>
       <div id="spending-totals" class="spending-totals"></div>

@@ -788,6 +788,13 @@ function renderHistory() {
 function renderChanges() {
   $('change-grid').replaceChildren();
   const cats = categories();
+  $('change-key').replaceChildren();
+  cats.forEach(([key, label], i) => {
+    const item = legendItem($('change-key'), label + (state.group === key ? ' · followed' : ''), 'square', palette[i]);
+    item.querySelector('i').style.opacity = state.group === 'all' || state.group === key ? 1 : .3;
+  });
+  $('change-reading').textContent = '← Fewer cases · 0 No change · More cases →' +
+    (state.group === 'all' ? '' : ' · Pale bars: other categories.');
   const rows = data.cases.filter(d => d.programme === state.programme);
   const pairs = chosenAreas().map(area => ({area,
     start: rows.find(d => d.area === area && d.date === state.baseline),
@@ -948,7 +955,29 @@ function contextSource(id, label) {
   a.textContent = 'Statistics Canada · ' + label;
   p.append(a);
 }
+function legendItem(host, text, shape, colour = '#62645e') {
+  const item = document.createElement('span'), mark = document.createElement('i');
+  mark.className = 'legend-' + shape; mark.style.setProperty('--key-colour', colour);
+  mark.setAttribute('aria-hidden', 'true'); item.append(mark, text); host.append(item);
+  return item;
+}
+function contextLegend(rows) {
+  const host = $('context-key'); host.hidden = false;
+  for (const area of chosenAreas().filter(id => rows.some(d => d.area === id))) {
+    legendItem(host, areaName(area), 'point', areaColour(area));
+  }
+  if (rows.some(d => !chosenAreas().includes(d.area))) {
+    legendItem(host, 'Other areas', 'point', state.contextView === 'disability' ? '#969c9e' : '#b4b9b8');
+  }
+  if (state.contextView === 'disability') {
+    legendItem(host, '95% confidence interval', 'interval');
+    if (rows.some(d => d.flag === 'E')) {
+      const caution = document.createElement('span'); caution.textContent = '* Use with caution'; host.append(caution);
+    }
+  }
+}
 function renderContext() {
+  $('context-key').replaceChildren(); $('context-key').hidden = true;
   $('context-chart').className = 'context-chart ' + state.contextView;
   $('context-chart').hidden = ['none', 'support', 'spending'].includes(state.contextView) ||
     (state.contextView === 'income' && state.group === 'all');
@@ -988,6 +1017,7 @@ function renderIncome() {
   if (chosenAreas().includes('outside')) $('context-limit').textContent += ' ' + areaName('outside') + ' is outside the caseload files’ coverage.';
   contextSource('11100018', 'low income');
   if (!rows.length) { empty('context-chart', 'This year falls outside the assistance series. Choose 2003 or later.'); $('context-finding').textContent = ''; return; }
+  contextLegend(rows);
   const {svg, width, height} = chart('context-chart', 420, 'Low income and caseload composition in ' + year, 340);
   // Position, rather than bar length, carries the values. Fit all areas, not just the pair.
   const x = d3.scaleLinear().domain(padded(rows.map(d => d.low_income), 0, 100)).range([62, width - 24]);
@@ -1051,11 +1081,12 @@ function renderDisability() {
     .map(d => ({...d, rate: rates.find(r => r.area === d.area)?.rate})).filter(d => d.rate !== undefined);
   const result = guide.disability.find(d => d.year === year);
   $('context-heading').textContent = 'Disability and all ODSP cases · ' + year + ' · ' + rows.length + ' areas';
-  $('context-explanation').textContent = 'June cases / July population. Horizontal lines show survey 95% confidence intervals; * means use with caution. This view always uses all ODSP cases.';
+  $('context-explanation').textContent = 'June cases / July population. This view always uses all ODSP cases.';
   $('context-limit').textContent = 'Different populations and unconfirmed assistance boundaries limit this comparison. It does not measure eligibility or unmet need.';
   const missing = chosenAreas().filter(area => !rows.some(d => d.area === area));
   if (missing.length) $('context-limit').textContent += ' ' + missing.map(area => areaName(area) + ': no comparable pair of values').join('; ') + '.';
   contextSource('13100750', 'disability survey; population source in Methods');
+  contextLegend(rows);
   const {svg, width, height} = chart('context-chart', 440, 'Disability survey and ODSP cases per resident in ' + year, 340);
   // Use interval bounds as well as point estimates so uncertainty stays in view.
   const x = d3.scaleLinear().domain(padded(rows.flatMap(d => [d.lower, d.upper]), 0, 100)).range([65, width - 30]);

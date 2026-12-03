@@ -16,7 +16,7 @@
     {id: 'profile-grid', title: 'Caseload composition', intro: ['#profiles .section-heading > p'], captions: ['#profile-finding', '#profile-limit']},
     {id: 'history', title: 'Cases through time', captions: ['#history-readout', '#change-insight']},
     {id: 'rank-bridge', title: 'Counts and population rankings', intro: ['#rank-key'], captions: ['#rank-reading', '#rank-finding']},
-    {id: 'context-chart', title: 'Context comparison', intro: ['#context-explanation'], captions: ['#context-finding', '#context-limit', '#context-source']},
+    {id: 'context-chart', title: 'Context comparison', intro: ['#context-explanation', '#context-key'], captions: ['#context-finding', '#context-limit', '#context-source']},
     {id: 'spending-chart', move: '#spending-context', title: 'Provincial assistance spending', captions: ['#context-limit', '#context-source']},
     {id: 'composition-matrix', title: 'Case composition across all 15 areas', captions: ['#composition-scope']},
     {id: 'spending-history', title: 'Ten years of provincial spending', captions: ['#spending-history-finding']}

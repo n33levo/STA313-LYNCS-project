@@ -207,6 +207,10 @@ main table { cursor: zoom-in; }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { display: inline-block; width: 12px; height: 9px; }
 .chart-key .line-key { width: 23px; height: 0; border-top: 2px solid; }
+.chart-key .legend-square { background: var(--key-colour); }
+.chart-key .legend-point { width: 10px; height: 10px; border-radius: 50%; background: var(--key-colour); }
+.chart-key .legend-interval { width: 28px; height: 0; border-top: 2px solid var(--key-colour); }
+#change-reading { margin: 0 0 20px; }
 .spending-totals { display: flex; align-items: center; gap: 26px; margin-top: 24px; }
 .spending-totals span { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
 .spending-totals strong { color: var(--ink); font: normal 23px var(--serif); }
