@@ -109,7 +109,7 @@ stopifnot(all(a$fs1 + a$fs2 + a$fs3 == a$cases),
 source("analysis/external.R")
 source("analysis/figures.R")
 
-# Simplify only the display copy; spatial assignment above uses the originals.
+# Keep full CMA boundaries; simplify only the province outline used behind the basemap.
 simplify_line <- function(m, tolerance = 0.006) {
   if (nrow(m) <= 3) return(m)
   v <- m[nrow(m), ] - m[1, ]
@@ -132,7 +132,6 @@ simple_feature <- function(f) {
   f$geometry$coordinates <- if (f$geometry$type == "Polygon") p[[1]] else p
   f
 }
-geo$features <- lapply(geo$features, simple_feature)
 outline$features <- lapply(outline$features, simple_feature)
 export <- function(x, file, name) writeLines(paste0("window.", name, " = ",
   toJSON(x, auto_unbox = TRUE, na = "null", digits = 6), ";"), file)
@@ -173,7 +172,7 @@ lines <- c("# Findings", "",
   sprintf("| Disability, 13-10-0750-01 | %d estimates, 2017/2022, with confidence limits and flags. 14 matched areas plus Belleville. Ottawa's combined Ontario/Quebec estimate is excluded. |", nrow(disability)),
   sprintf("| Unemployment, 14-10-0459-01 | %s area-months, January 2011–October 2026. Seasonally adjusted three-month moving averages, with standard errors. The webpage stops at March 2026 to match assistance coverage. |", fmt(nrow(employment))), "",
   "- Duplicate keys, non-negative counts, percentage ranges and category totals are checked in R. All four case partitions sum exactly to their area/programme/quarter total.",
-  "- School coordinates are assigned with full 2021 polygons, including holes. Only the displayed map is simplified. London, Brantford and Toronto each have four latest-year school entries; Belleville's four are outside assistance coverage. Ten earlier entries lack coordinates and remain available in the list.",
+  "- School coordinates and the map use full 2021 CMA polygons, including holes. London, Brantford and Toronto each have four latest-year school entries; Belleville's four are outside assistance coverage. Ten earlier entries lack coordinates and remain available in the list.",
   "- Independent Python calculations compared every exported case row, external estimate, confidence limit, standard error, flag, population ratio and rank with the original files. A separate spatial test checked all 138 school entries.",
   "- Annual income comparisons divide the mean of four category counts by the mean of four total counts. They use the same calendar year and require all four quarters. Counts are not annual unique recipients.",
   "- The 690 exploratory population ratios pair June 30 cases with July 1 population of the same year. They are cases per 1,000 residents, not the percentage of residents receiving assistance. Population uses 2021 boundaries; the assistance boundary vintage is unknown.", "",

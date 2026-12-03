@@ -71,7 +71,7 @@ stopifnot(isTRUE(all.equal(s$lon, as.numeric(raw$longitude[idx]))),
 latest <- s[s$year == "2024-2025", ]
 stopifnot(length(unique(schools[latest$id])) == 7,
           length(unique(latest$city)) == 4, nrow(latest) == 16)
-# Group city markers without merging assistance areas or dropping original school entries.
+# Schools in each municipality share an assistance area; markers retain source coordinates.
 city_areas <- split(s$area, paste(s$year, s$city))
 stopifnot(all(vapply(city_areas, function(x) length(unique(x)) == 1, logical(1))))
 stopifnot(sum(latest$enrolment == "SP") == 13, sum(s$enrolment == "SP") == 112,
