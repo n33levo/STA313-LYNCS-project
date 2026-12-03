@@ -15,6 +15,7 @@
     {id: 'comparison', title: 'Caseloads across the 15 areas', intro: ['.comparison-labels'], captions: ['#comparison-note']},
     {id: 'profile-grid', title: 'Caseload composition', intro: ['#profiles .section-heading > p'], captions: ['#profile-finding', '#profile-limit']},
     {id: 'history', title: 'Cases through time', captions: ['#history-readout', '#change-insight']},
+    {id: 'change-grid', title: 'Category changes', intro: ['#change-reading', '#change-key'], captions: ['#change-total', '#change-duplicate', '#category-view > p:last-of-type']},
     {id: 'rank-bridge', title: 'Counts and population rankings', intro: ['#rank-key'], captions: ['#rank-reading', '#rank-finding']},
     {id: 'context-chart', title: 'Context comparison', intro: ['#context-explanation', '#context-key'], captions: ['#context-finding', '#context-limit', '#context-source']},
     {id: 'spending-chart', move: '#spending-context', title: 'Provincial assistance spending', captions: ['#context-limit', '#context-source']},
@@ -39,7 +40,7 @@
     selection.textContent = active.subtitle || (['spending-chart', 'spending-history'].includes(active.id) ?
       state.programme + ' · Ontario-wide · nominal accrual expenses' : active.id === 'context-chart' ? chosenAreas().map(areaName).join(' and ') :
       state.programme + ' · ' + chosenAreas().map(areaName).join(' and ') + ' · ' + dates + ' · ' + groupName());
-    if (['map', 'comparison', 'profile-grid', 'history', 'rank-bridge', 'context-chart', 'composition-matrix'].includes(active.id)) {
+    if (['map', 'comparison', 'profile-grid', 'history', 'change-grid', 'rank-bridge', 'context-chart', 'composition-matrix'].includes(active.id)) {
       selection.replaceChildren();
       if (active.id !== 'context-chart' && active.id !== 'map') selection.append(state.programme + ' · ');
       chosenAreas().forEach((area, i) => {
@@ -50,7 +51,7 @@
         place.append(swatch, areaName(area)); selection.append(place);
       });
       if (active.id !== 'context-chart') selection.append(' · ' + dates +
-        (active.id === 'map' ? '' : ' · ' + groupName()));
+        (active.id === 'map' ? '' : active.id === 'change-grid' ? ' · All breakdowns' : ' · ' + groupName()));
     }
     context.replaceChildren();
     for (const selector of active.intro || []) {

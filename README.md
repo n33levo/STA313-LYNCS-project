@@ -24,7 +24,7 @@ To rebuild the data, run `analysis/run.R`, `analysis/site.R`, `analysis/research
 
 - **Schools:** map and directory for the selected areas. The latest location view automatically includes 17 separately dated hearing-support sites across seven boards. A side panel explains the school–household policy connection.
 - **Cases:** programme and quarter controls, paired proportion grids and optional comparisons across all 15 areas.
-- **Change:** quarterly histories and population rankings, with separate June controls for the annual population data.
+- **Change:** quarterly histories, one chart of category changes and population rankings. Population uses separate June controls.
 - **Context:** income, disability, OW/unemployment and provincial spending, including a ten-year history.
 - **Ask next:** a comparison summary, evidence to request and a link that saves the selection.
 

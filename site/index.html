@@ -93,19 +93,27 @@
   </section>
   <section id="history-section" class="guide-step" data-stage="3" aria-labelledby="history-title" hidden>
     <div class="section-heading"><h2 id="history-title" tabindex="-1">3. Check the change</h2><p id="history-scope"></p></div>
-    <div class="local-controls"><fieldset class="programme-choice"><legend>Programme</legend><label><input type="radio" name="history-programme" value="ODSP" data-programme>ODSP</label><label><input type="radio" name="history-programme" value="OW" data-programme>Ontario Works</label></fieldset></div>
-    <div class="view-tabs" role="group" aria-label="Change view"><button type="button" data-change="history">Cases through time</button><button type="button" data-change="population">Counts and population</button></div>
-    <div id="history-view"><div class="local-controls"><label>Earlier quarter<select id="baseline"></select></label><label>Later quarter<select id="date"></select></label></div><div id="history" class="history"></div><div id="history-readout" class="finding" aria-live="polite"></div><p id="change-insight" class="small-note"></p><p class="small-note">Snapshots show net changes, not individual entries and exits. ↑ / ↓ mean increase / decrease, not better / worse.</p>
-      <details id="history-options"><summary>Explore the history</summary><div class="history-controls"><label class="inline-label" id="measure-label">Measure<select id="measure"><option value="cases">Number of cases</option><option value="share">Share of all cases (%)</option></select></label><label class="inline-label">Scale<select id="history-scale"><option value="level">Original values</option><option value="index">Case count: earlier quarter = 100</option></select></label></div>
-        <div id="change-key" class="chart-key" role="group" aria-label="Category colours"></div><p id="change-reading" class="small-note"></p>
-        <div id="change-grid" class="change-grid"></div><p class="small-note">Category changes add to the total change in cases. They do not track people switching categories.</p>
-      </details>
-      <details id="other-changes" class="research-detail"><summary>Other changes in these areas</summary><p class="small-note">The largest share change in each other breakdown, using the same programme and dates. Separate breakdowns do not identify joint groups.</p><div id="other-change-findings"></div></details>
+    <div class="view-tabs" role="group" aria-label="Change view"><button type="button" data-change="history">Cases through time</button><button type="button" data-change="categories">Category changes</button><button type="button" data-change="population">Counts and population</button></div>
+    <div class="local-controls change-controls">
+      <fieldset class="programme-choice"><legend>Programme</legend><label><input type="radio" name="history-programme" value="ODSP" data-programme>ODSP</label><label><input type="radio" name="history-programme" value="OW" data-programme>Ontario Works</label></fieldset>
+      <div id="quarter-controls" class="date-fields"><label>Earlier quarter<select id="baseline"></select></label><label>Later quarter<select id="date"></select></label></div>
+      <div id="population-controls" class="date-fields" hidden><label>Earlier June<select id="population-start"></select></label><label>Later June<select id="population-end"></select></label></div>
+      <label id="history-measure">Show<select id="measure"></select></label>
+      <fieldset id="category-measure" class="programme-choice" hidden><legend>Compare changes in</legend><label><input type="radio" name="category-measure" value="cases" checked>Number of cases</label><label><input type="radio" name="category-measure" value="share">Share of cases</label></fieldset>
+    </div>
+    <div id="history-view"><div id="history" class="history"></div><div id="history-readout" class="finding" aria-live="polite"></div><p id="change-insight" class="small-note"></p><p class="small-note">Snapshots show net changes, not individual entries and exits. ↑ / ↓ mean increase / decrease, not better / worse.</p>
+      <button class="next" type="button" data-change="categories">Next: compare the categories →</button>
+    </div>
+    <div id="category-view" hidden>
+      <p id="change-reading" class="small-note"></p><div id="change-key" class="chart-key" role="group" aria-label="Area colours"></div>
+      <!-- Rscript analysis/run.R: category partitions and identical single/one-person counts. Rscript analysis/research.R: compare_areas(). -->
+      <div id="change-grid" class="category-chart" tabindex="0" role="group" aria-label="Category changes in the selected areas; scroll sideways on a narrow screen"></div>
+      <p class="small-note scroll-hint">Scroll sideways for the exact figures.</p>
+      <p id="change-total" class="small-note"></p><p id="change-duplicate" class="small-note"></p><p class="small-note">Each breakdown describes the same caseload. Do not add across breakdowns. Select a row to see its history.</p>
       <button class="next" type="button" data-change="population">Next: check population →</button>
     </div>
     <div id="population-section" hidden>
       <!-- Population is annual. Separate June controls keep quarterly history choices intact. -->
-      <div class="local-controls"><label>Earlier June<select id="population-start"></select></label><label>Later June<select id="population-end"></select></label></div>
       <p id="population-scope" class="small-note"></p><p class="small-note">Counts describe case volume; population ratios help compare differently sized areas. Both columns use the same date. Rank 1 is highest; spacing shows rank.</p>
       <div id="rank-key" class="chart-key" aria-label="Area colours"></div>
       <div id="rank-bridge" class="rank-bridge" tabindex="0" role="group" aria-label="Area rankings; scroll horizontally on a narrow screen"></div>

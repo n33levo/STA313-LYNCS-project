@@ -197,8 +197,18 @@ main table { cursor: zoom-in; }
 .chart text { font: 13px var(--sans); fill: var(--ink); }
 .chart .axis-label { font-size: 14px; }
 .trace { fill: none; stroke-width: 2.5; }
-.change-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
-.change-chart { height: 220px; }
+.category-chart { overflow-x: auto; }
+.category-chart svg { min-width: 900px; height: auto; }
+.category-chart .category-heading { font-size: 12px; font-weight: bold; fill: var(--muted); }
+.category-row { cursor: pointer; }
+.category-row:hover .category-row-bg, .category-row:focus .category-row-bg { fill: #e7ecea; }
+.category-row:focus-visible { outline: none; }
+.category-row:focus-visible .category-row-bg { stroke: var(--ink); }
+.category-value { font-variant-numeric: tabular-nums; }
+.date-fields { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; }
+.date-fields label { display: grid; gap: 5px; }
+.change-controls { gap: 16px 28px; }
+#category-measure { flex-wrap: wrap; }
 .rank-bridge { height: 610px; overflow-x: auto; }
 .rank-bridge svg { min-width: 1000px; }
 .rank-axis-title { font-weight: bold !important; }
@@ -209,6 +219,7 @@ main table { cursor: zoom-in; }
 .chart-key .line-key { width: 23px; height: 0; border-top: 2px solid; }
 .chart-key .legend-square { background: var(--key-colour); }
 .chart-key .legend-point { width: 10px; height: 10px; border-radius: 50%; background: var(--key-colour); }
+.chart-key .legend-point.open-point { background: var(--paper); border: 2px solid var(--key-colour); }
 .chart-key .legend-interval { width: 28px; height: 0; border-top: 2px solid var(--key-colour); }
 #change-reading { margin: 0 0 20px; }
 .spending-totals { display: flex; align-items: center; gap: 26px; margin-top: 24px; }
@@ -320,8 +331,6 @@ summary:hover { text-decoration: underline; }
 #school-details { margin-top: 18px; }
 #school-details .filter-fields { margin-top: 18px; }
 #schools { margin-top: 18px; }
-#history-options { margin-top: 18px; }
-#history-options .history-controls { margin-top: 16px; }
 #population-readout caption { text-align: left; padding-bottom: 8px; font-size: 14px; }
 #population-readout td:first-child { width: auto; font: inherit; }
 #population-readout td:last-child { text-align: left; }
@@ -335,9 +344,6 @@ summary:hover { text-decoration: underline; }
 .small-note:empty, .finding:empty { display: none; }
 /* The wider comparisons open on demand, keeping the guided pair visible first. */
 .research-detail, .support-note { margin-top: 20px; }
-#other-change-findings article { padding: 16px 0; border-bottom: 1px solid var(--line); }
-#other-change-findings .small-note { margin-top: 6px; }
-#other-change-findings .text-button { padding-left: 0; }
 .matrix-chart { height: 650px; overflow-x: auto; margin-top: 16px; }
 .matrix-chart svg { min-width: 840px; }
 .matrix-chart [role=button] { cursor: pointer; }
@@ -409,7 +415,7 @@ summary:hover { text-decoration: underline; }
   .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .controls label { min-width: 0; }
   .controls select { font-size: 13px; }
-  .explorer, .change-grid { grid-template-columns: 1fr; }
+  .explorer { grid-template-columns: 1fr; }
   .profile-grid { gap: 12px; }
   .profile-card { padding: 12px; }
   .profile-card header { display: block; }

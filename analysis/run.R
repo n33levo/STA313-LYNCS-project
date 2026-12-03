@@ -104,6 +104,7 @@ stopifnot(nrow(latest) == 16, length(unique(latest$location)) == 5,
           sum(latest$status == "Matched") == 12,
           all(table(latest$area) == 4))
 stopifnot(all(a$fs1 + a$fs2 + a$fs3 == a$cases),
+          all(a$fts == a$fs1),
           all(ow$moa04 + ow$moa512 + ow$moa1318 + ow$moa19 == ow$cases),
           all(odsp$moa035 + odsp$moa3659 + odsp$moa60 == odsp$cases))
 source("analysis/external.R")

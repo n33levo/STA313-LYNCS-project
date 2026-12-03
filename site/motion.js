@@ -7,7 +7,7 @@
   const signature = () => [state.programme, state.area, state.compare, state.baseline, state.date,
     state.breakdown, state.group, state.measure, state.historyScale, state.contextView,
     state.contextYear, state.spendingYear, state.year, state.code, state.stage,
-    state.populationStart, state.populationEnd].join('|');
+    state.populationStart, state.populationEnd, state.categoryMeasure].join('|');
   const stop = host => {
     const player = players.get(host.id);
     if (player) { player.finish(); players.delete(host.id); }
@@ -115,7 +115,7 @@
     const svg = host.querySelector('svg');
     if (svg && timeline(host, svg)) return;
     if (reduced.matches) return;
-    host.querySelectorAll('.area-bar, .signal-track i, .spending-component, .change-chart rect[data-amount]')
+    host.querySelectorAll('.area-bar, .signal-track i, .spending-component')
       .forEach((element, i) => grow(element, Math.min(i * 24, 250)));
     host.querySelectorAll('.tile').forEach((element, i) => animate(element,
       [{opacity: .12}, {opacity: 1}], {duration: 450, delay: Math.floor(i % 100 / 10) * 28, fill: 'backwards'}));

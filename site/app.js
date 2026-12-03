@@ -23,7 +23,7 @@ const defaults = {year: '2024-2025', programme: 'ODSP', date: '2025-06-30', base
   contextView: 'none', contextYear: 2022, step: 1, mode: 'guide',
   changeView: 'history', employmentPeriod: 'pandemic',
   spendingYear: '2024-25', supportChildren: '1', supportRent: '1200',
-  populationStart: '', populationEnd: ''};
+  populationStart: '', populationEnd: '', categoryMeasure: 'cases'};
 const state = {...defaults};
 let mapView = null;
 let schoolMap, areaLayer, schoolLayer;
@@ -246,7 +246,8 @@ function restoreSelection() {
     code: ['all', 'provincial', 'hospital', 'Deaf', 'Blind', 'Deaf/Blind', 'Demonstration'], stage: ['all', 'Elementary', 'Secondary'],
     breakdown: ['family', 'age', 'size', 'duration'], measure: ['cases', 'share'],
     historyScale: ['level', 'index'], contextView: ['none', 'income', 'disability', 'employment', 'support', 'spending'],
-    mode: ['guide', 'explore'], step: ['1', '2', '3', '4', '5'], changeView: ['history', 'population'],
+    mode: ['guide', 'explore'], step: ['1', '2', '3', '4', '5'], changeView: ['history', 'categories', 'population'],
+    categoryMeasure: ['cases', 'share'],
     full: ['true', 'false'], employmentPeriod: ['pandemic', 'selection'],
     populationStart: ['', ...populationYears], populationEnd: ['', ...populationYears],
     spendingYear: ['2024-25', '2025-26'], supportChildren: ['1', '2', '3', '4']
@@ -309,21 +310,24 @@ function explore() {
 }
 function resetExample() {
   Object.assign(state, defaults); mapView = null;
-  for (const id of ['selection-controls', 'school-details', 'history-options', 'context-year-label']) $(id).open = false;
+  for (const id of ['selection-controls', 'school-details', 'context-year-label']) $(id).open = false;
   $('school-rows').querySelectorAll('details').forEach(el => { el.open = false; });
   showStep(1);
 }
 function syncControls() {
   if (state.group === 'all') state.measure = 'cases';
-  for (const key of ['year', 'date', 'area', 'compare', 'code', 'stage', 'measure', 'breakdown']) $(key).value = state[key];
+  for (const key of ['year', 'date', 'area', 'compare', 'code', 'stage', 'breakdown']) $(key).value = state[key];
   document.querySelectorAll('[data-programme]').forEach(input => { input.checked = input.value === state.programme; });
   $('snapshot-quarter').value = state.date;
-  $('measure').querySelector('[value="share"]').disabled = state.group === 'all';
-  // All cases have a 100% share; an indexed chart always uses counts.
-  $('measure-label').hidden = state.group === 'all' || state.historyScale === 'index';
+  // One measure choice replaces the overlapping measure/scale menus.
+  optionList('measure', [['cases', 'Number of cases'], ...(state.group === 'all' ? [] :
+    [['share', 'Share of all cases (%)']]), ['index', 'Case count: earlier quarter = 100']]);
+  $('measure').value = state.historyScale === 'index' ? 'index' : state.measure;
   optionList('baseline', dates.filter(d => d <= state.date).map(d => [d, month(dateOf(d))]));
   $('baseline').value = state.baseline;
-  $('history-scale').value = state.historyScale;
+  document.querySelectorAll('[name="category-measure"]').forEach(input => {
+    input.checked = input.value === state.categoryMeasure;
+  });
   $('context-view').value = state.contextView;
   $('spending-year').value = state.spendingYear;
   $('support-children').value = state.supportChildren;
@@ -356,6 +360,11 @@ function syncControls() {
   document.querySelectorAll('[data-step]').forEach(el => el.setAttribute('aria-current', +el.dataset.step === state.step ? 'step' : 'false'));
   document.querySelectorAll('[data-change]').forEach(el => el.setAttribute('aria-pressed', el.dataset.change === state.changeView));
   $('history-view').hidden = state.changeView !== 'history';
+  $('category-view').hidden = state.changeView !== 'categories';
+  $('quarter-controls').hidden = state.changeView === 'population';
+  $('population-controls').hidden = state.changeView !== 'population';
+  $('history-measure').hidden = state.changeView !== 'history';
+  $('category-measure').hidden = state.changeView !== 'categories';
   $('population-section').hidden = state.changeView !== 'population';
   // A single available value is information, rather than a choice to open.
   document.querySelectorAll('select').forEach(select => {
@@ -379,7 +388,7 @@ optionList('area', [...areas, ['outside', 'Belleville · school data only']]);
 optionList('compare', [['', 'No comparison'], ...areas]);
 restoreSelection();
 if (state.mode === 'explore') $('selection-controls').open = true;
-for (const id of ['year', 'area', 'compare', 'code', 'stage', 'measure', 'breakdown']) {
+for (const id of ['year', 'area', 'compare', 'code', 'stage', 'breakdown']) {
   $(id).addEventListener('change', event => {
     if (id === 'area') { choose(event.target.value); return; }
     state[id] = event.target.value;
@@ -405,7 +414,14 @@ for (const [id, key] of [['population-start', 'populationStart'], ['population-e
   });
 }
 $('baseline').addEventListener('change', event => { state.baseline = event.target.value; render(); });
-$('history-scale').addEventListener('change', event => { state.historyScale = event.target.value; render(); });
+$('measure').addEventListener('change', event => {
+  state.historyScale = event.target.value === 'index' ? 'index' : 'level';
+  state.measure = event.target.value === 'share' ? 'share' : 'cases';
+  render();
+});
+document.querySelectorAll('[name="category-measure"]').forEach(input => input.addEventListener('change', () => {
+  state.categoryMeasure = input.value; render();
+}));
 $('context-view').addEventListener('change', event => {
   state.contextView = event.target.value;
   if (state.contextView === 'income') state.contextYear = 2023;
@@ -420,7 +436,6 @@ $('reset').addEventListener('click', resetExample);
 $('start-example').addEventListener('click', resetExample);
 $('explore-mode').addEventListener('click', explore);
 $('keep-exploring').addEventListener('click', explore);
-$('history-options').addEventListener('toggle', () => { if ($('history-options').open) renderChanges(); });
 $('area-comparison').addEventListener('toggle', () => {
   if ($('area-comparison').open) { renderComparison(); window.dispatchEvent(new Event('lyncs:render')); }
 });
@@ -784,55 +799,100 @@ function renderHistory() {
 
   // Dates change through the labelled controls, not when a reader clicks a line.
 }
-// R: comparison() for each category; the differences sum to the total difference.
+// R: compare_areas() checks every category; run.R checks the single/one-person equivalence.
+// L8c, page 13: aligned positions and numerical columns keep both areas in one view.
 function renderChanges() {
-  $('change-grid').replaceChildren();
-  const cats = categories();
+  const share = state.categoryMeasure === 'share';
+  const selected = chosenAreas().filter(area => sourceRow(area, state.baseline) && sourceRow(area, state.date));
+  const sameSingles = data.cases.every(row => row.fts === row.fs1);
   $('change-key').replaceChildren();
-  cats.forEach(([key, label], i) => {
-    const item = legendItem($('change-key'), label + (state.group === key ? ' · followed' : ''), 'square', palette[i]);
-    item.querySelector('i').style.opacity = state.group === 'all' || state.group === key ? 1 : .3;
-  });
-  $('change-reading').textContent = '← Fewer cases · 0 No change · More cases →' +
-    (state.group === 'all' ? '' : ' · Pale bars: other categories.');
-  const rows = data.cases.filter(d => d.programme === state.programme);
-  const pairs = chosenAreas().map(area => ({area,
-    start: rows.find(d => d.area === area && d.date === state.baseline),
-    end: rows.find(d => d.area === area && d.date === state.date)})).filter(d => d.start && d.end);
-  const extent = d3.max(pairs.flatMap(d => cats.map(([key]) => Math.abs(d.end[key] - d.start[key])))) || 1;
-  for (const pair of pairs) {
-    const card = document.createElement('article');
-    const title = document.createElement('h3');
-    title.textContent = areaName(pair.area);
-    title.style.color = areaColour(pair.area);
-    const host = document.createElement('div');
-    host.id = 'change-' + pair.area;
-    host.className = 'change-chart';
-    card.append(title, host);
-    $('change-grid').append(card);
-    const {svg, width} = chart(host.id, 220, 'Change by ' + state.breakdown + ' in ' + areaName(pair.area));
-    const x = d3.scaleLinear().domain([-extent, extent]).range([width < 450 ? 150 : width * .43, width - 55]);
-    const y = d3.scalePoint().domain(cats.map(d => d[0])).range([35, 160]);
-    svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', 15).attr('y2', 180).attr('stroke', '#888');
-    cats.forEach(([key, label], i) => {
-      const change = pair.end[key] - pair.start[key];
-      const g = svg.append('g').attr('role', 'button').attr('tabindex', 0)
-        .attr('aria-label', label + ', change ' + d3.format('+,')(change) + ' cases')
-        .on('click', () => selectGroup(key)).on('keydown', event => keyboardClick(event, () => selectGroup(key)));
-      g.append('rect').attr('x', 0).attr('y', y(key) - 14).attr('width', width).attr('height', 28).attr('fill', 'transparent');
-      const text = g.append('text').attr('x', 0).attr('y', y(key) + 4).style('font-size', '12px');
-      if (width < 450 && label.length > 22) {
-        const parts = label === 'Single, without children' ? ['Single, without', 'children'] : ['Couple, with or', 'without children'];
-        parts.forEach((part, i) => text.append('tspan').attr('x', 0).attr('dy', i ? 14 : -7).text(part));
-      } else text.text(label);
-      g.append('rect').attr('data-amount', change).attr('x', Math.min(x(0), x(change))).attr('y', y(key) - 5)
-        .attr('width', Math.abs(x(change) - x(0))).attr('height', 10).attr('fill', palette[i])
-        .attr('opacity', state.group === 'all' || state.group === key ? 1 : .3);
-      g.append('text').attr('x', width - 2).attr('y', y(key) + 4).attr('text-anchor', 'end')
-        .style('font-size', '12px').text(d3.format('+,')(change));
-    });
-    svg.append('text').attr('x', 0).attr('y', 208).text('Total change ' + d3.format('+,')(pair.end.cases - pair.start.cases) + ' cases');
+  $('change-total').textContent = '';
+  $('change-duplicate').textContent = sameSingles ?
+    '“One person” matches “Single, without children” in these files; shown once.' : '';
+  $('change-reading').textContent = share ?
+    'Share change (percentage points): left = lower; right = higher.' :
+    'Change in cases: left = fewer; right = more.';
+  if (selected.length === 2) $('change-reading').textContent += ' Lines connect the two areas.';
+  for (const area of selected) {
+    const item = legendItem($('change-key'), areaName(area), 'point', areaColour(area));
+    if (area === state.compare) item.querySelector('i').classList.add('open-point');
   }
+  if (!selected.length) { empty('change-grid', 'No matching caseload series for the selected areas.'); return; }
+  const parts = [['family', 'Family type'], ['age', 'Applicant age'],
+    ['size', 'Family size'], ['duration', 'Time on assistance']];
+  const entries = []; let cursor = 62;
+  for (const [part, label] of parts) {
+    entries.push({heading: label, y: cursor}); cursor += 27;
+    for (const [key, name] of groups[part === 'duration' ? state.programme : part]) {
+      if (sameSingles && key === 'fs1') continue;
+      const values = selected.map(area => ({area, ...studyComparison(area, key)}));
+      entries.push({part, key, name, y: cursor, values}); cursor += 32;
+    }
+    cursor += 8;
+  }
+  const metric = row => share ? row.share_change : row.delta;
+  const format = value => share ? d3.format('+.2f')(value) : d3.format('+,')(value);
+  const extent = d3.max(entries.filter(d => d.values).flatMap(d => d.values.map(row => Math.abs(metric(row))))) || 1;
+  const {svg, width} = chart('change-grid', cursor + 58, 'Category changes in ' + state.programme, 900);
+  const left = 250, right = width - selected.length * 110 - 35;
+  const x = d3.scaleLinear().domain([-extent * 1.05, extent * 1.05]).nice().range([left, right]);
+  const axis = d3.axisTop(x).ticks(5).tickFormat(value => value === 0 ? '0' :
+    (share ? d3.format('+.1f') : d3.format('+~s'))(value));
+  svg.append('g').attr('transform', 'translate(0,32)').call(axis.tickSize(-(cursor - 25)));
+  svg.append('line').attr('x1', x(0)).attr('x2', x(0)).attr('y1', 32).attr('y2', cursor + 7)
+    .attr('stroke', '#8a8c85');
+  svg.append('text').attr('x', width - selected.length * 55 - 8).attr('y', 12)
+    .attr('text-anchor', 'middle').text(share ? 'Change (percentage points)' : 'Change (cases)');
+  for (const entry of entries) {
+    if (entry.heading) {
+      svg.append('text').attr('class', 'category-heading').attr('x', 0).attr('y', entry.y).text(entry.heading);
+      continue;
+    }
+    const active = state.group === entry.key || (sameSingles && entry.key === 'fts' && state.group === 'fs1');
+    const description = entry.name + '. ' + entry.values.map(row => areaName(row.area) + ': ' +
+      format(metric(row)) + (share ? ' percentage points' : ' cases')).join('; ');
+    const follow = () => {
+      if (window.FigureViewer?.dialog.open) window.FigureViewer.dialog.close();
+      state.breakdown = entry.part; state.group = entry.key;
+      state.measure = state.categoryMeasure; state.historyScale = 'level';
+      state.changeView = 'history'; showStep(3);
+    };
+    const row = svg.append('g').attr('class', 'category-row').attr('data-group', entry.key)
+      .attr('role', 'button').attr('tabindex', 0).attr('aria-label', description + '. Show history.')
+      .on('click', follow).on('keydown', event => keyboardClick(event, follow));
+    row.append('rect').attr('class', 'category-row-bg').attr('x', 0).attr('y', entry.y - 19)
+      .attr('width', width).attr('height', 30).attr('fill', active ? '#eeeee7' : 'transparent');
+    const label = row.append('text').attr('x', 8).attr('y', entry.y)
+      .style('font-size', '12px').style('font-weight', active ? 'bold' : 'normal');
+    if (entry.name === 'Couple, with or without children') {
+      label.append('tspan').attr('x', 8).attr('dy', -6).text('Couple, with or without');
+      label.append('tspan').attr('x', 8).attr('dy', 13).text('children');
+    } else label.text(entry.name);
+    if (entry.values.length === 2) row.append('line').attr('x1', x(metric(entry.values[0])))
+      .attr('x2', x(metric(entry.values[1]))).attr('y1', entry.y - 4).attr('y2', entry.y - 4)
+      .attr('stroke', '#a6ada9').attr('stroke-width', 2);
+    entry.values.forEach((value, i) => {
+      const colour = areaColour(value.area), hollow = value.area === state.compare;
+      const point = row.append('g').attr('data-motion-point', entry.key + '-' + value.area);
+      point.append('circle').attr('cx', x(metric(value))).attr('cy', entry.y - 4).attr('r', 4.5)
+        .attr('fill', hollow ? 'none' : colour).attr('stroke', colour).attr('stroke-width', 2);
+      const column = width - (selected.length - i - 1) * 110 - 8;
+      row.append('circle').attr('cx', column - 82).attr('cy', entry.y - 4).attr('r', 3)
+        .attr('fill', hollow ? 'var(--paper)' : colour).attr('stroke', colour).attr('stroke-width', 1.5);
+      row.append('text').attr('class', 'category-value').attr('data-area', value.area)
+        .attr('x', column).attr('y', entry.y).attr('text-anchor', 'end')
+        .style('fill', colour).style('font-size', '12px').text(format(metric(value)));
+    });
+    row.append('title').text(entry.name + '. ' + entry.values.map(value => areaName(value.area) + ': ' +
+      number(value.start) + ' → ' + number(value.end) + ' cases; share ' +
+      percent(value.share_start) + '% → ' + percent(value.share_end) + '%').join('; '));
+  }
+  svg.append('text').attr('x', (left + right) / 2).attr('y', cursor + 44).attr('text-anchor', 'middle')
+    .text(share ? 'Change in share (percentage points)' : 'Change in number of cases');
+  // Each partition sums separately. These are changes in snapshots, not observed transfers.
+  $('change-total').textContent = share ? 'A share can rise even when the number of cases falls.' :
+    'Total caseload change: ' + selected.map(area => areaName(area) + ' ' +
+      d3.format('+,')(sourceRow(area, state.date).cases - sourceRow(area, state.baseline).cases) + ' cases').join('; ') + '.';
 }
 // Rscript analysis/site.R: population_ranks(), including category-specific ties.
 function renderRanks() {
@@ -1342,13 +1402,14 @@ function render() {
   if (visible('profiles')) { renderProfiles(); if ($('area-comparison').open) renderComparison(); }
   if (visible('history-section')) {
     $('history-title').textContent = state.changeView === 'population' ?
-      '3. Compare counts with population' : '3. Check the change';
+      '3. Compare counts with population' : state.changeView === 'categories' ? '3. Compare category changes' : '3. Check the change';
     const period = state.changeView === 'population' ? populationWindow() : {start: state.baseline, end: state.date};
-    $('history-scope').textContent = groupName() + ' · ' + state.programme + ' · ' + month(dateOf(period.start)) + ' → ' + month(dateOf(period.end));
+    $('history-scope').textContent = (state.changeView === 'categories' ? 'All breakdowns' : groupName()) +
+      ' · ' + state.programme + ' · ' + month(dateOf(period.start)) + ' → ' + month(dateOf(period.end));
     if (state.changeView === 'history') {
       renderHistory();
-      if ($('history-options').open) renderChanges();
-    } else renderRanks();
+    } else if (state.changeView === 'categories') renderChanges();
+    else renderRanks();
   }
   if (visible('context')) renderContext();
   if (window.renderResearch) window.renderResearch();

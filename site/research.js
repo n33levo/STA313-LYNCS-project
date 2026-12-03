@@ -144,33 +144,6 @@ function renderStudyOverview() {
     ' · ' + label + ': its share ' + change + '.';
 }
 
-// R: compare_areas() for every category. Show one descriptive change per other breakdown.
-function renderOtherChanges() {
-  if (!$('other-changes').open) return;
-  const host = $('other-change-findings'); host.replaceChildren();
-  if (state.baseline === state.date) { host.textContent = 'Choose two different dates.'; return; }
-  for (const part of ['family', 'age', 'size', 'duration'].filter(d => d !== state.breakdown)) {
-    const cats = groups[part === 'duration' ? state.programme : part];
-    const candidates = cats.map(([key, label]) => {
-      const rows = chosenAreas().map(area => studyComparison(area, key)).filter(Boolean);
-      return {key, label, rows, size: d3.max(rows, d => Math.abs(d.share_change)) || 0};
-    }).filter(d => d.rows.length).sort((a, b) => b.size - a.size);
-    if (!candidates.length) continue;
-    const chosen = candidates[0], section = document.createElement('article');
-    const button = document.createElement('button'); button.type = 'button';
-    button.className = 'text-button'; button.textContent = 'Follow ' + chosen.label.toLowerCase() + ' →';
-    button.addEventListener('click', () => {
-      state.breakdown = part; state.group = chosen.key; showStep(3);
-    });
-    const p = document.createElement('p'); p.className = 'small-note';
-    p.textContent = chosen.rows.map(row => areaName(row.area) + ': ' +
-      d3.format('+,')(row.delta) + ' cases; share ' + percent(row.share_start) + '% → ' +
-      percent(row.share_end) + '%').join('. ') + '.';
-    section.append(button, p); host.append(section);
-  }
-  if (!host.childNodes.length) host.textContent = 'No matching caseload series for this place.';
-}
-
 // R: funding() keeps all ten fiscal years. Current prices and quarterly average cases stay separate.
 function renderSpendingHistory() {
   if (!$('spending-history-details').open) return;
@@ -326,7 +299,7 @@ function renderSpending() {
 window.renderResearch = function () {
   const visible = id => $(id).getClientRects().length > 0;
   if (visible('profiles')) { renderComposition(); renderStudyOverview(); }
-  if (visible('history-view')) { renderStudyFinding(); renderOtherChanges(); }
+  if (visible('history-view')) renderStudyFinding();
   if (!$('context-panel').hidden) renderSupport();
   $('spending-context').hidden = state.contextView !== 'spending';
   if (!visible('context')) return;
@@ -342,9 +315,6 @@ window.renderResearch = function () {
 document.getElementById('composition-details').addEventListener('toggle', () => {
   if ($('composition-details').open && !$('profiles').hidden) renderComposition();
   window.dispatchEvent(new Event('lyncs:render'));
-});
-document.getElementById('other-changes').addEventListener('toggle', () => {
-  if (document.getElementById('other-changes').open) window.renderResearch();
 });
 document.getElementById('spending-history-details').addEventListener('toggle', () => {
   if (document.getElementById('spending-history-details').open) window.renderResearch();
