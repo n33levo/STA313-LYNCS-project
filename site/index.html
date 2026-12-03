@@ -50,17 +50,20 @@
           <div id="map" class="map" tabindex="0" role="group" aria-label="Interactive map of Ontario" aria-describedby="map-help"></div>
           <div class="map-controls" role="group" aria-label="Map controls"><button id="map-in" type="button" aria-label="Zoom in">+</button><button id="map-out" type="button" aria-label="Zoom out">−</button><button id="map-reset" type="button">Reset map</button></div>
         </div>
-        <div class="map-key"><span><i class="key-area"></i>Area with OW/ODSP data</span><span><i class="key-point"></i>School location</span><span><i class="key-outside"></i>School outside caseload data (Belleville)</span></div>
+        <div class="map-key"><span><i class="key-area"></i>Area with OW/ODSP data</span><span><i class="key-point"></i>Schools grouped by city</span><span><i class="key-outside"></i>Outside caseload coverage (Belleville)</span></div>
         <!-- Rscript analysis/site.R: named institutions, not rows or campuses. -->
         <p class="small-note" id="coverage"></p>
+        <p class="small-note">The map shows all matching locations with coordinates; the list follows your selected areas. Open a marker for its schools. Milton is in the Toronto census metropolitan area (CMA).</p>
         <details id="school-details"><summary>School details and filters</summary>
           <p id="map-help" class="small-note">Drag or pinch to move and zoom. With the map focused, use arrow keys and + / −.</p>
           <div class="filter-fields"><label>School year<select id="year"></select></label><label>School code<select id="code"><option value="all">All four codes</option><option>Deaf</option><option>Blind</option><option>Deaf/Blind</option><option>Demonstration</option></select></label><label>Stage<select id="stage"><option value="all">Both stages</option><option>Elementary</option><option>Secondary</option></select></label></div>
           <p class="small-note">School filters change the map and list. Assistance dates stay unchanged. Schools serve wider catchments; these locations identify institutions, not pupils' homes.</p>
           <div id="schools"><label class="check-label"><input id="all-schools" type="checkbox"> Show matches in all areas</label><p class="small-note" id="school-summary"></p>
-            <div class="table-wrap"><table><thead><tr><th scope="col">School</th><th scope="col">Code</th><th scope="col">Stage</th><th scope="col">Location</th><th scope="col">Enrolment</th></tr></thead><tbody id="school-rows"></tbody></table></div>
+            <div id="school-rows" class="school-list"></div>
           </div>
-          <p class="small-note">The count groups entries by named institution; source rows remain below. Unavailable enrolment includes suppressed values. Centre Jules-Léger is absent from later files, although <a href="https://ccjl.ca/surdite-cecite-et-surdicecite/ecole-provinciale/">the institution continues to operate</a>.</p>
+          <!-- Rscript analysis/site.R checks source IDs and SP values. Ministry notes explain rounding. -->
+          <p class="small-note">Open a school to see its original entries by code and stage. Enrolment is reported for each entry, not as a school total. SP means suppressed; published counts are rounded to the nearest five (<a href="https://data.ontario.ca/en/dataset/school-information-and-student-demographics">Ministry notes</a>).</p>
+          <p class="small-note">Centre Jules-Léger is absent from later files, although <a href="https://ccjl.ca/surdite-cecite-et-surdicecite/ecole-provinciale/">the institution continues to operate</a>. Missing listings, coordinates and caseload coverage do not mean zero schools or cases.</p>
         </details>
       </figure>
       <figure class="comparison-panel"><figcaption id="comparison-title">Caseloads across the 15 areas</figcaption>
@@ -72,7 +75,8 @@
   <section id="profiles" class="guide-step" data-stage="2" aria-labelledby="profiles-title" hidden>
     <div class="section-heading"><h2 id="profiles-title" tabindex="-1">2. Compare the caseloads</h2><p>One square represents 1% of an area's cases. Partial shading shows a fraction. Select a category to follow it.</p></div>
     <div class="profile-controls"><label class="inline-label">Break down by<select id="breakdown"><option value="family">Family type</option><option value="age">Applicant age</option><option value="size">Family size</option><option value="duration">Time on assistance</option></select></label><button id="clear-group" type="button">All cases</button></div>
-    <div id="profile-grid" class="profile-grid"></div><p id="profile-finding" class="finding" aria-live="polite"></p><p id="profile-limit" class="small-note"></p>
+    <p id="profile-selection" class="small-note" aria-live="polite"></p>
+    <div id="profile-grid" class="profile-grid"></div><p id="profile-finding" class="finding" aria-live="polite"></p><p id="profile-limit" class="small-note"></p><p id="duration-overview" class="small-note"></p>
     <button class="next" type="button" data-next="3">Next: check the change →</button>
   </section>
   <section id="history-section" class="guide-step" data-stage="3" aria-labelledby="history-title" hidden>
@@ -96,6 +100,7 @@
   <section id="context" class="guide-step" data-stage="4" aria-labelledby="context-title" hidden>
     <div class="section-heading"><h2 id="context-title" tabindex="-1">4. Check the context</h2><p>Choose a question for these areas. Each check states its own period and population.</p></div>
     <div class="context-controls"><label class="inline-label">Check<select id="context-view"><option value="none">Choose a check</option><option value="income">Case composition and low income</option><option value="disability">Disability and ODSP</option><option value="employment">Ontario Works and unemployment</option></select></label>
+      <label id="income-category-label" class="inline-label" hidden>Case category<select id="income-category"></select></label>
       <details id="context-year-label" hidden><summary>Change reference year</summary><label>Year<select id="context-year"></select></label></details>
       <label id="employment-period-label" class="inline-label" hidden>Period<select id="employment-period"><option value="pandemic">2019–2021</option><option value="selection">Selected dates</option></select></label>
     </div>

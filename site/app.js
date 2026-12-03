@@ -60,8 +60,8 @@ function showTip(event, text) {
   tooltip.textContent = text;
   tooltip.hidden = false;
   const r = event.currentTarget.getBoundingClientRect();
-  tooltip.style.left = Math.max(8, Math.min(innerWidth - 280, (event.clientX || r.x) + 12)) + 'px';
-  tooltip.style.top = Math.max(8, Math.min(innerHeight - 105, (event.clientY || r.y) + 14)) + 'px';
+  tooltip.style.left = Math.max(8, Math.min(innerWidth - tooltip.offsetWidth - 8, (event.clientX || r.x) + 12)) + 'px';
+  tooltip.style.top = Math.max(8, Math.min(innerHeight - tooltip.offsetHeight - 8, (event.clientY || r.y) + 14)) + 'px';
 }
 function hideTip() { tooltip.hidden = true; }
 function keyboardClick(event, callback) {
@@ -107,8 +107,27 @@ function optionList(id, rows) {
 // Rscript analysis/site.R exports the fixed examples and checks the live formulas.
 const guide = window.GUIDE;
 const stageIds = ['explore', 'profiles', 'history-section', 'context', 'next-steps'];
-function schoolCount(rows) { return new Set(rows.map(d => guide.schools[d.id])).size; }
+function schoolNames(rows) { return [...new Set(rows.map(d => guide.schools[d.id]))].sort(); }
+function schoolCount(rows) { return schoolNames(rows).length; }
 function schoolLabel(rows) { const n = schoolCount(rows); return n + ' named ' + (n === 1 ? 'school' : 'schools'); }
+function enrolmentLabel(value) {
+  if (value === 'SP') return 'Suppressed (SP)';
+  return /^\d+$/.test(value) ? number(+value) : value || 'Not reported';
+}
+function schoolLocation(row) {
+  if (row.status === 'Coordinates unavailable') return row.city + ' · Coordinates not reported';
+  if (!row.area) return row.city + ' · Outside caseload coverage';
+  return (row.city === areaName(row.area) ? row.city : row.city + ' · ' + areaName(row.area)) + ' CMA';
+}
+function openSchoolLocation(place) {
+  choose(place.area || 'outside');
+  $('school-details').open = true;
+  const names = schoolNames(place.records);
+  const entries = [...$('school-rows').querySelectorAll('.school-entry')]
+    .filter(el => names.includes(el.dataset.school));
+  entries.forEach(el => { el.open = true; });
+  entries[0]?.querySelector('summary').focus();
+}
 function schoolInArea(row, area) {
   if (area === 'outside') return row.status === 'Outside assistance coverage';
   // Earlier Ottawa entries have no coordinates; list them without placing a map point.
@@ -199,6 +218,7 @@ function explore() {
 function resetExample() {
   Object.assign(state, defaults); mapView = null;
   for (const id of ['selection-controls', 'school-details', 'history-options', 'context-year-label']) $(id).open = false;
+  $('school-rows').querySelectorAll('details').forEach(el => { el.open = false; });
   showStep(1);
 }
 function syncControls() {
@@ -210,6 +230,9 @@ function syncControls() {
   $('baseline').value = state.baseline;
   $('history-scale').value = state.historyScale;
   $('context-view').value = state.contextView;
+  $('income-category-label').hidden = state.contextView !== 'income';
+  optionList('income-category', [['all', 'Choose a category'], ...categories()]);
+  $('income-category').value = state.group;
   if (['income', 'disability'].includes(state.contextView)) {
     const rows = state.contextView === 'income' ? context.income : context.disability;
     const years = [...new Set(rows.map(d => d.year))].filter(year => state.contextView !== 'income' ||
@@ -256,6 +279,7 @@ $('context-view').addEventListener('change', event => {
   render();
 });
 $('context-year').addEventListener('change', event => { state.contextYear = +event.target.value; render(); });
+$('income-category').addEventListener('change', event => { state.group = event.target.value; render(); });
 $('employment-period').addEventListener('change', event => { state.employmentPeriod = event.target.value; render(); });
 $('all-schools').addEventListener('change', event => { state.allSchools = event.target.checked; render(); });
 $('clear-group').addEventListener('click', () => { state.group = 'all'; render(); });
@@ -335,24 +359,31 @@ function renderMap() {
     .on('pointermove', (event, d) => { if (!host.classList.contains('dragging')) showTip(event, names.get(d.properties.CMAUID)); })
     .on('pointerleave', hideTip).on('blur', hideTip);
   const rows = schoolRows();
-  const locations = [...d3.group(rows.filter(d => d.lon !== null && d.lat !== null), d => d.location)]
-    .map(([, records]) => ({...records[0], records}));
-  const dots = svg.append('g').selectAll('.location').data(locations).join('g').attr('class', 'location')
+  // Rscript analysis/site.R checks the city groups. Nearby Milton points otherwise overlap.
+  // Each city marker centres its distinct coordinates; source coordinates stay unchanged.
+  const cities = [...d3.group(rows.filter(d => d.lon !== null && d.lat !== null), d => d.city)]
+    .map(([, records]) => {
+      const locations = [...new Map(records.map(d => [d.location, d])).values()];
+      return {...records[0], records, lon: d3.mean(locations, d => d.lon), lat: d3.mean(locations, d => d.lat)};
+    }).sort((a, b) => point(a)[1] - point(b)[1]);
+  const description = d => d.city + ': ' + schoolLabel(d.records) + '. ' +
+    schoolNames(d.records).join('; ') + '. ' +
+    (d.area ? areaName(d.area) + ' metropolitan area.' : 'Outside caseload coverage.') + ' Open school entries.';
+  const dots = svg.append('g').selectAll('.location').data(cities).join('g').attr('class', 'location')
     .attr('role', 'button').attr('tabindex', 0)
-    .attr('aria-label', d => `${d.city}: ${schoolLabel(d.records)}. ${d.area ? "Caseload data available" : "School data only"}.`)
-    .on('click', (event, d) => choose(d.area || 'outside'))
-    .on('keydown', (event, d) => keyboardClick(event, () => choose(d.area || 'outside')))
-    .on('pointermove', (event, d) => { if (!host.classList.contains('dragging')) showTip(event, `${d.city}: ${schoolLabel(d.records)} at these coordinates. ${d.area ? "Caseload data available" : "Caseload data unavailable"}.`); })
-    .on('focus', (event, d) => showTip(event, `${d.city}: ${schoolLabel(d.records)}. ${d.area ? "Caseload data available" : "Caseload data unavailable"}.`))
+    .attr('aria-label', description)
+    .on('click', (event, d) => openSchoolLocation(d))
+    .on('keydown', (event, d) => keyboardClick(event, () => openSchoolLocation(d)))
+    .on('pointermove', (event, d) => { if (!host.classList.contains('dragging')) showTip(event, description(d)); })
+    .on('focus', (event, d) => showTip(event, description(d)))
     .on('pointerleave', hideTip).on('blur', hideTip);
   dots.append('circle').attr('r', 12).attr('fill', 'transparent');
   dots.append('circle').attr('class', d => 'school-dot' + (d.area ? '' : ' outside')).attr('r', 5);
-  const cities = [...d3.group(locations, d => d.city)].map(([city, places]) => ({city, places, ...places[0]}))
-    .sort((a, b) => point(a)[1] - point(b)[1]);
   const offsets = {London: [-25, 28], Brantford: [-55, -8], Milton: [18, -32], Belleville: [12, -18]};
   const cityLabels = svg.append('g').attr('class', 'city-labels').selectAll('g').data(cities).join('g');
   cityLabels.append('line').attr('stroke', '#777').attr('stroke-width', .5);
-  cityLabels.append('text').text(d => d.city + (d.places.length > 1 ? ` · ${d.places.length} locations` : ''));
+  cityLabels.append('text').text(d => d.city + ' · ' + schoolCount(d.records) +
+    (schoolCount(d.records) === 1 ? ' school' : ' schools'));
   const places = [
     {name: 'Thunder Bay', lon: -89.3, lat: 49, north: true},
     {name: 'Greater Sudbury', lon: -81, lat: 47.3, north: true},
@@ -405,8 +436,9 @@ function renderMap() {
   $('extent').textContent = state.full ? 'Zoom to southern Ontario' : 'Show all Ontario';
   // Rscript analysis/site.R: the ID crosswalk keeps W. Ross Macdonald as one institution.
   const citiesListed = new Set(rows.map(d => d.city)).size;
-  $('coverage').textContent = state.year.replace('-', '–') + ' file: ' + schoolLabel(rows) +
-    ' in ' + citiesListed + (citiesListed === 1 ? ' city.' : ' cities.') + ' Locations show institutions, not where pupils live.';
+  $('coverage').textContent = state.year.replace('-', '–') + ' file: ' + (rows.length ? schoolLabel(rows) +
+    ' in ' + citiesListed + (citiesListed === 1 ? ' city.' : ' cities.') : 'No matching schools listed.') +
+    ' Locations show institutions, not where pupils live.';
   const unplaced = rows.filter(d => d.location === null);
   if (unplaced.length) $('coverage').textContent += ' Coordinates are missing for ' + schoolLabel(unplaced) + '; see School details.';
 
@@ -438,6 +470,9 @@ function renderComparison() {
 // R: comparison(). Equal grids compare shares; counts beside them retain scale.
 function renderProfiles() {
   $('profile-grid').replaceChildren();
+  $('profile-selection').textContent = 'Following: ' + groupName() +
+    (state.group === 'all' ? '. Select a category below to follow it.' : '.');
+  $('clear-group').setAttribute('aria-pressed', state.group === 'all');
   const cats = categories();
   const rows = casesNow();
   for (const area of chosenAreas()) {
@@ -449,7 +484,7 @@ function renderProfiles() {
     const title = document.createElement('h3');
     title.textContent = areaName(area);
     const count = document.createElement('p');
-    count.textContent = row ? number(row.cases) + ' total cases' : 'Assistance unavailable';
+    count.textContent = row ? number(row.cases) + ' total cases' : 'Outside caseload coverage';
     header.append(title, count);
     card.append(header);
     if (row) {
@@ -511,20 +546,23 @@ function renderProfiles() {
       $('profile-finding').textContent = chosen.label + ': ' + areaName(shareArea) +
         ' has the higher share; ' + areaName(countArea) + ' has more cases in this category.';
     }
-  } else $('profile-finding').textContent = a ? 'Choose a second area to compare.' : 'Caseload data are unavailable for Belleville.';
+    if (state.group === 'all') $('profile-finding').textContent = 'Largest difference: ' + $('profile-finding').textContent;
+  } else $('profile-finding').textContent = a ? 'Choose a second area to compare.' : 'Belleville is outside the caseload files’ coverage.';
   const notes = {family: 'Read both the count and the share: equal grids can represent very different caseload sizes.',
     age: 'Age refers to the primary applicant.', size: 'Family size counts people in a case, not children.',
     duration: 'Consecutive time on assistance at this quarter; these groups do not track the same people.'};
-  // R: duration; a fixed, dated overview, shown only for the matching programme and period.
-  if (state.breakdown === 'duration' && state.programme === 'ODSP' && state.baseline === guide.duration.earlier && state.date === guide.duration.later) {
-    $('profile-finding').textContent = 'June 2015–June 2025: the share of ODSP cases on assistance for five years or more rose in all ' + guide.duration.areas_up + ' areas.';
+  // R: duration. Keep the overview separate from the selected category's comparison.
+  $('duration-overview').textContent = '';
+  if (state.breakdown === 'duration' && ['all', 'moa60'].includes(state.group) && state.programme === 'ODSP' &&
+      state.baseline === guide.duration.earlier && state.date === guide.duration.later) {
+    $('duration-overview').textContent = 'June 2015–June 2025: the share of ODSP cases on assistance for five years or more rose in all ' + guide.duration.areas_up + ' areas.';
   }
   $('profile-limit').textContent = notes[state.breakdown];
 }
 
 function renderHistory() {
   const rows = data.cases.filter(d => chosenAreas().includes(d.area) && d.programme === state.programme && d.date >= state.baseline && d.date <= state.date);
-  if (!rows.length) { empty('history', 'No assistance history for the selected area.'); $('history-readout').textContent = ''; return; }
+  if (!rows.length) { empty('history', 'Belleville is outside the caseload files’ coverage.'); $('history-readout').textContent = ''; return; }
   const {svg, width, height} = chart('history', 320, 'Caseload history for the selected areas');
   const bounds = state.baseline === state.date ? [dateOf(state.baseline), d3.utcMonth.offset(dateOf(state.date), 3)] : [dateOf(state.baseline), dateOf(state.date)];
   const x = d3.scaleUtc().domain(bounds).range([55, width - 20]);
@@ -549,7 +587,7 @@ function renderHistory() {
   // Rscript analysis/site.R: comparison(). These are net changes, not entries or exits.
   const parts = chosenAreas().map(area => {
     const start = sourceRow(area, state.baseline), end = sourceRow(area, state.date);
-    if (!start || !end) return areaName(area) + ': unavailable';
+    if (!start || !end) return areaName(area) + ': no matching caseload data';
     if (state.measure === 'share' && state.historyScale !== 'index') {
       return areaName(area) + ': ' + signed(100 * (selectedCount(end) / end.cases - selectedCount(start) / start.cases)) + ' percentage points';
     }
@@ -560,11 +598,7 @@ function renderHistory() {
   });
   $('history-readout').textContent = state.baseline === state.date ? 'Choose two different dates to compare change.' : parts.join('. ') + '.';
 
-  svg.on('click', event => {
-    const date = x.invert(d3.pointer(event)[0]);
-    const available = dates.filter(d => d >= state.baseline);
-    setDate(available[d3.bisector(d => dateOf(d)).center(available, date)]);
-  });
+  // Dates change through the labelled controls, not when a reader clicks a line.
 }
 // R: comparison() for each category; the differences sum to the total difference.
 function renderChanges() {
@@ -690,7 +724,7 @@ function contextSource(id, label) {
 }
 function renderContext() {
   $('context-chart').className = 'context-chart ' + state.contextView;
-  $('context-chart').hidden = state.contextView === 'none';
+  $('context-chart').hidden = state.contextView === 'none' || (state.contextView === 'income' && state.group === 'all');
   for (const id of ['context-heading', 'context-explanation', 'context-finding', 'context-limit', 'context-source']) $(id).textContent = '';
   $('cerb-note').hidden = true;
   if (state.contextView === 'income') renderIncome();
@@ -705,7 +739,12 @@ function padded(values, low = 0, high = Infinity) {
 
 function renderIncome() {
   // Rscript analysis/site.R: annual_shares(); all cases have no category composition to compare.
-  if (state.group === 'all') { empty('context-chart', 'Choose a case category in step 2 for the income comparison.'); return; }
+  if (state.group === 'all') {
+    $('context-chart').replaceChildren();
+    $('context-heading').textContent = 'Case composition and low income · ' + state.programme + ' · ' + state.contextYear;
+    $('context-explanation').textContent = 'Choose a case category above. The options follow the breakdown in step 2.';
+    return;
+  }
   const key = state.group;
   const label = groupName();
   const year = state.contextYear;
@@ -717,6 +756,7 @@ function renderIncome() {
   $('context-heading').textContent = label + ' and low income · ' + state.programme + ' · ' + year;
   $('context-explanation').textContent = 'Each dot is an area. Right: higher low-income percentage. Up: a larger share of the selected case category.';
   $('context-limit').textContent = 'Area income figures do not identify the incomes of assistance families.';
+  if (chosenAreas().includes('outside')) $('context-limit').textContent += ' Belleville is outside the caseload files’ coverage.';
   contextSource('11100018', 'low income');
   if (!rows.length) { empty('context-chart', 'This year falls outside the assistance series. Choose 2003 or later.'); $('context-finding').textContent = ''; return; }
   const {svg, width, height} = chart('context-chart', 420, 'Low income and caseload composition in ' + year, 340);
@@ -881,58 +921,82 @@ function renderSchools() {
   const matches = schoolRows();
   const rows = matches.filter(d => all || chosenAreas().some(area => schoolInArea(d, area)));
   rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const openSchools = new Set([...$('school-rows').querySelectorAll('details[open]')].map(el => el.dataset.school));
   $('school-rows').replaceChildren();
-  $('school-rows').closest('table').classList.toggle('no-results', !rows.length);
   const filters = [state.code === 'all' ? 'All four codes' : state.code,
     state.stage === 'all' ? 'both stages' : state.stage, state.year.replace('-', '–')].join(' · ');
-  $('school-summary').textContent = schoolLabel(rows) + ' · ' + rows.length + ' source entries · ' +
+  $('school-summary').textContent = (rows.length ? schoolLabel(rows) + ' · ' + rows.length + ' source entries' :
+    'No matching schools listed in this year’s file') + ' · ' +
     (all ? 'all areas' : chosenAreas().map(areaName).join(' and ')) + ' · ' + filters;
-  if (chosenAreas().includes('505') && state.year > '2018-2019') {
+  if (!all && chosenAreas().includes('505') && state.year > '2018-2019') {
     $('school-summary').textContent += '. Centre Jules-Léger is not listed in this year’s file; this is not evidence of no provision.';
   }
-  for (const row of rows) {
-    const tr = document.createElement('tr');
-    const title = document.createElement('td');
-    title.textContent = row.name;
-    const note = document.createElement('span');
-    note.className = 'record-note';
-    note.textContent = 'School ' + row.id;
-    title.append(note);
-    tr.append(title);
-    const enrolment = row.enrolment !== null && /^\d+$/.test(row.enrolment) ? number(+row.enrolment) : 'Unavailable';
-    for (const value of [row.code, row.stage, row.city, enrolment]) {
-      const td = document.createElement('td');
-      td.textContent = value;
-      tr.append(td);
-    }
+  // Rscript analysis/site.R: group by the institution crosswalk; retain every source row.
+  const institutions = [...d3.group(rows, d => guide.schools[d.id])]
+    .sort((a, b) => a[1][0].city.localeCompare(b[1][0].city) || a[0].localeCompare(b[0]));
+  for (const [name, entries] of institutions) {
+    const school = document.createElement('details');
+    school.className = 'school-entry';
+    school.dataset.school = name;
+    school.open = openSchools.has(name);
+    const summary = document.createElement('summary');
+    const title = document.createElement('strong');
+    title.textContent = name;
     const location = document.createElement('span');
     location.className = 'record-note';
-    location.textContent = row.status === 'Matched' ? names.get(row.area) :
-      row.status === 'Coordinates unavailable' ? row.status : 'Caseload data unavailable';
-    tr.children[3].append(location);
-    $('school-rows').append(tr);
+    location.textContent = [...new Set(entries.map(schoolLocation))].join('; ') +
+      ' · ' + entries.length + (entries.length === 1 ? ' source entry' : ' source entries');
+    summary.append(title, location);
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    const table = document.createElement('table');
+    const caption = document.createElement('caption');
+    caption.textContent = name + ' · source entries · ' + state.year.replace('-', '–');
+    table.innerHTML = '<thead><tr><th scope="col">Source entry</th><th scope="col">Code</th>' +
+      '<th scope="col">Stage</th><th scope="col">Enrolment</th></tr></thead>';
+    table.prepend(caption);
+    const body = document.createElement('tbody');
+    for (const row of entries) {
+      const tr = document.createElement('tr');
+      tr.dataset.id = row.id;
+      const label = document.createElement('td');
+      label.textContent = row.name;
+      const note = document.createElement('span');
+      note.className = 'record-note';
+      note.textContent = 'School ' + row.id;
+      label.append(note);
+      tr.append(label);
+      for (const value of [row.code, row.stage, enrolmentLabel(row.enrolment)]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    table.append(body);
+    wrap.append(table);
+    school.append(summary, wrap);
+    $('school-rows').append(school);
   }
   if (!rows.length) {
-    const tr = document.createElement('tr');
-    const td = document.createElement('td');
-    td.colSpan = 5;
-    td.className = 'empty';
+    const box = document.createElement('div');
+    box.className = 'empty';
     const message = document.createElement('p');
     const scope = all ? 'any area' : chosenAreas().map(areaName).join(' or ');
-    message.textContent = chosenAreas().includes('505') && state.year > '2018-2019' ?
+    message.textContent = !all && chosenAreas().includes('505') && state.year > '2018-2019' ?
       'Centre Jules-Léger is not listed in this year’s file. This does not establish an absence of provision.' :
-      'No selected schools are listed in ' + scope + '.';
+      'No matching schools are listed in ' + scope + '.';
     if (matches.length) {
       const cities = [...new Set(matches.map(d => d.city))].sort();
       const where = cities.length <= 4 ? new Intl.ListFormat('en-GB').format(cities) : 'other places';
-      message.textContent += ' The ' + (matches.length === 1 ? 'matching entry is' : matches.length + ' matching entries are') + ' listed in ' + where + '.';
+      message.textContent += ' Matching schools are listed in ' + where + '.';
     } else message.textContent += ' Try another code or stage for ' + state.year.replace('-', '–') + '.';
     const actions = document.createElement('div');
     actions.className = 'empty-actions';
     if (matches.length && !all) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Show ' + (matches.length === 1 ? 'the matching school' : 'all ' + matches.length + ' matches');
+      button.textContent = 'Show ' + (schoolCount(matches) === 1 ? 'the matching school' : 'all ' + schoolCount(matches) + ' matching schools');
       button.addEventListener('click', () => { state.allSchools = true; render(); $('all-schools').focus({preventScroll: true}); });
       actions.append(button);
     }
@@ -946,9 +1010,8 @@ function renderSchools() {
       });
       actions.append(button);
     }
-    td.append(message, actions);
-    tr.append(td);
-    $('school-rows').append(tr);
+    box.append(message, actions);
+    $('school-rows').append(box);
   }
 }
 // Rscript analysis/site.R: comparison() and population_ranks() back the final request.
