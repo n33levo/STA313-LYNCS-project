@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LYNCS | Schools, families and public spending</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="evidence.css">
+  <script defer src="vendor/d3.min.js"></script>
+  <script defer src="data/data.js"></script>
+  <script defer src="data/context.js"></script>
+  <script defer src="data/guide.js"></script>
+  <script defer src="data/research.js"></script>
+  <script defer src="evidence.js"></script>
+</head>
+<body>
+<header class="masthead"><a class="wordmark" href="index.html">LYNCS</a><span class="audience">For Ontario policy analysts</span></header>
+<main>
+  <section class="evidence-intro">
+    <p><a href="index.html">Open the main five-step visualisation →</a></p>
+    <p class="eyebrow">Schools, families and public spending</p>
+    <h1>Support at school.<br>Support at home.</h1>
+    <p>Specialised schooling and household assistance can support the same family. Explore the policy connection, compare area caseloads and inspect the published spending.</p>
+  </section>
+  <div class="evidence-controls">
+    <label>Area<select id="e-area"></select></label>
+    <label>Compare with<select id="e-compare"></select></label>
+    <label>Programme<select id="e-programme"><option>ODSP</option><option>OW</option></select></label>
+    <label>Period<select id="e-window"></select></label>
+  </div>
+  <nav class="evidence-nav" aria-label="Evidence views">
+    <button type="button" data-view="cases" aria-pressed="true">Area comparisons</button>
+    <button type="button" data-view="family">School and family</button>
+    <button type="button" data-view="money">Public spending</button>
+    <button type="button" data-view="context">Context checks</button>
+  </nav>
+  <section id="e-cases" class="evidence-view">
+    <h2>What differs between these places?</h2>
+    <div class="evidence-controls"><label>Break down by<select id="e-breakdown"><option value="family">Family type</option><option value="age">Applicant age</option><option value="size">Family size</option><option value="duration">Time on assistance</option></select></label><label>Category<select id="e-category"></select></label></div>
+    <p id="e-scope" class="small-note"></p>
+    <div id="e-cards" class="evidence-cards"></div>
+    <p id="e-finding" class="finding" aria-live="polite"></p>
+    <div id="e-history" class="evidence-chart"></div>
+    <details><summary>Compare all areas</summary><p class="small-note">Each column has its own scale, centred on zero. Purple means a decrease; green means an increase. Select a row to change the first area.</p><div id="e-matrix" class="evidence-scroll"></div></details>
+    <details><summary>Other differences in this period</summary><div id="e-other"></div></details>
+    <p class="small-note">Age describes the applicant. Duration is consecutive time on assistance. These separate breakdowns cannot identify joint groups or people entering, leaving or changing categories.</p>
+  </section>
+  <section id="e-family" class="evidence-view" hidden>
+    <h2>How do school and household support connect?</h2>
+    <p>The ODSP rules explicitly cover dependent children attending a government-funded boarding school, including a school for the deaf. The child remains in the family's benefit unit while away.</p>
+    <div id="e-school-summary" class="evidence-cards"></div>
+    <div class="policy-path" aria-label="School and household support">
+      <div><strong>School provision</strong><p>Education and eligible school lodging are funded through the education system.</p></div>
+      <span aria-hidden="true">↔</span>
+      <div><strong>Dependent child</strong><p>The child can attend school away from the family home.</p></div>
+      <span aria-hidden="true">↔</span>
+      <div><strong>Household support</strong><p>School attendance alone does not remove the child from the ODSP calculation.</p></div>
+    </div>
+    <p class="small-note">This diagram shows the policy relationship. Its arrows do not represent measured pupil movements or amounts of money.</p>
+    <details open><summary>A monthly family example</summary>
+      <p>One eligible parent receiving ODSP, with children under 18, no deductible income and no additional allowances. Change the verified monthly shelter cost to see the calculation.</p>
+      <div class="evidence-controls"><label>Children under 18<select id="e-children"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Monthly shelter cost ($)<input id="e-rent" type="number" min="0" max="10000" step="10" value="1200"></label></div>
+      <div id="e-family-example"></div>
+      <p class="small-note">Illustrative entitlement under the July 2026 rules, independent of the historical chart dates. Actual payments depend on eligibility and circumstances. This example does not identify school pupils among the area's cases.</p>
+    </details>
+    <p id="e-family-sources" class="small-note"></p>
+    <details><summary>Moving towards employment</summary><p>ODSP employment supports can be available from age 16. Current or former students of a school for students with disabilities can use school documentation to verify disability. This is a different programme from ODSP income support and does not establish income-support eligibility.</p><p id="e-employment-source" class="small-note"></p></details>
+  </section>
+  <section id="e-money" class="evidence-view" hidden>
+    <h2>What was spent?</h2>
+    <p class="small-note">Ontario-wide fiscal years ending 31 March. Amounts are nominal dollars on an accrual basis, not a record of cash paid to these areas.</p>
+    <div class="evidence-controls"><label>Fiscal year<select id="e-fiscal"><option>2024-25</option><option>2025-26</option></select></label></div>
+    <div id="e-budget-readout"></div>
+    <div id="e-budget-chart" class="evidence-chart"></div>
+    <details><summary>Spending and the number of cases</summary><div id="e-spending-change"></div><p class="small-note">Average cases use four Ontario-wide quarterly snapshots within each fiscal year, rather than all monthly counts. The Ontario Works series includes First Nations estimates. Expenditure per average case is an approximate accounting ratio, not a monthly benefit or a measure of effectiveness. No provincial spending is allocated to areas by their share of cases.</p></details>
+    <p id="e-money-sources" class="small-note"></p>
+    <p class="small-note">Comparing actual spending with the original estimate checks the spending plan, not whether outcomes improved. Later appropriations and accounting changes can affect the difference. The current files do not identify graduate outcomes, waiting times or the effects of school funding.</p>
+  </section>
+  <section id="e-context" class="evidence-view" hidden>
+    <h2>Which relationships deserve a closer look?</h2>
+    <div class="evidence-controls"><label>Context<select id="e-context-source"><option value="income">Low income</option><option value="disability">Disability survey</option><option value="unemployment">Unemployment</option></select></label><label>Reference year<select id="e-context-year"></select></label></div>
+    <p id="e-context-scope" class="small-note"></p><div id="e-context-chart" class="evidence-chart"></div>
+    <div id="e-context-table"></div>
+    <p class="small-note">Correlations describe all matched areas, not the two selected places. They are exploratory checks across many categories and years; a large correlation does not establish a cause. Disability estimates carry survey uncertainty and use a different population from ODSP eligibility.</p>
+  </section>
+  <details class="methods"><summary>Sources, calculations and limits</summary><div id="e-methods" class="source-copy"></div></details>
+  <p class="small-note"><a href="index.html">Return to the main comparison</a></p>
+</main>
+</body>
+</html>

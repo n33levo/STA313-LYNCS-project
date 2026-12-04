@@ -8,28 +8,35 @@ Choose two places, compare their caseloads and follow a category through the his
 
 ## Run
 
-Open `site/index.html`, or serve `site/` locally. No build step or server-side R is needed.
+[Open the PR #2 preview](https://n33levo.github.io/STA313-LYNCS-project/preview/pr-2/) to review the changes in your browser. No local setup is needed. Site changes pushed to `nsarkar/reworks` refresh the preview; the main site stays at its usual address.
+
+From the repository folder, run:
 
 ```sh
-Rscript analysis/run.R
 python3 -m http.server 8000 --directory site
 ```
 
-The R script needs **ggplot2, jsonlite and sp**. It checks the source data, saves nine figures and exports the values used by the webpage. Downloads and rough work stay in `scratch/`.
+Open [localhost:8000](http://localhost:8000). The data exports are included; no R rebuild is needed to preview the site.
+
+To rebuild the data, run `analysis/run.R`, `analysis/site.R`, `analysis/research.R` and `analysis/schools.R` with Rscript, in that order. They need **ggplot2, jsonlite and sp**. Downloads and rough work stay in `scratch/`.
 
 [Published page](https://n33levo.github.io/STA313-LYNCS-project/) · [Findings and remaining checks](analysis/findings.md)
 
 ## Views
 
-- **Places:** drag or zoom the school map; compare caseloads across 15 areas. Empty school selections explain the filters and offer matching entries elsewhere.
-- **Cases:** paired 100-case grids for family type, age, family size or time on assistance.
-- **Change:** linked histories and the categories behind a change in total cases.
-- **Population:** how area rankings change when counts are divided by population. Exploratory until assistance boundaries are confirmed.
-- **Context:** income comparisons, disability estimates with confidence intervals, and OW/unemployment histories.
+- **Schools:** map and directory for the selected areas. The latest location view automatically includes 17 separately dated hearing-support sites across seven boards. A side panel explains the school–household policy connection.
+- **Cases:** programme and quarter controls, paired proportion grids and optional comparisons across all 15 areas.
+- **Change:** quarterly histories, one chart of category changes and population rankings. Population uses separate June controls.
+- **Context:** income, disability, OW/unemployment and provincial spending, including a ten-year history.
+- **Ask next:** a comparison summary, evidence to request and a link that saves the selection.
+
+Figures animate once and stop at their final values. The history has pause, speed and quarter controls; Replay starts another run. Expand opens a larger figure with its labels and sources. Tables open as snapshots. Escape returns to the page, and reduced-motion preferences are respected.
 
 ## Data
 
-Three [course files](https://github.com/mjmoon/sta313-project-datasets/tree/064cf60c13e7ddfbd20c5cbfd1ec220bec200d92): school information, Ontario Works (OW) and Ontario Disability Support Program (ODSP) case characteristics. School years run from 2017–2018 to 2024–2025; assistance snapshots run from March 2003 to March 2026.
+[Course files](https://github.com/mjmoon/sta313-project-datasets): school information and OW/ODSP case characteristics, including provincial totals for the spending check. School years run from 2017–2018 to 2024–2025; assistance snapshots run from March 2003 to March 2026.
+
+The [Ministry authority registry](https://data.ontario.ca/dataset/school-board-and-school-authority-contact-information) identifies six hospital-board schools alongside the provincial/demonstration group. Course coordinates are unchanged. CCJL's two institutions supplement the latest view with labelled external records and a 2023 geocoded point. This is not a complete inventory of special education provision. [Public Accounts](https://data.ontario.ca/dataset/public-accounts-ministry-statements-and-schedules) and [ODSP policy rules](https://www.ontario.ca/document/ontario-disability-support-program-policy-directives-income-support/22-who-eligible) supply the spending and household examples; [research.md](analysis/research.md) records their limits.
 
 Statistics Canada sources now used:
 
@@ -51,10 +58,10 @@ web/
 │   └── figures/           Nine analysis figures
 ├── site/                  HTML, CSS and JavaScript
 │   ├── data/              R exports for the webpage
-│   └── vendor/            Local D3 library
+│   └── vendor/            Local D3 and Leaflet libraries
 ├── development-plan.md    Earlier report draft
 ├── .github/workflows/     Manual GitHub Pages deployment
 └── scratch/               Source downloads and rough work; ignored
 ```
 
-Review changes through a PR. After merging, run the Pages workflow to publish `site/`.
+Review changes through a PR. The Pages workflow publishes `main` at the root and the open PR #2 at `preview/pr-2/`. It runs on site changes to either branch, or manually. Once PR #2 closes, the next deployment removes its preview.
