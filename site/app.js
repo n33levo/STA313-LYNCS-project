@@ -114,6 +114,15 @@ function schoolRows() {
   return rows;
 }
 function programmeLabel(rows) { return rows.length + ' hearing support ' + (rows.length === 1 ? 'site' : 'sites'); }
+function schoolSiteLabel(rows) {
+  const schools = rows.filter(d => d.kind !== 'programme');
+  const programmes = rows.filter(d => d.kind === 'programme');
+  return [schools.length ? schoolLabel(schools) : '', programmes.length ? programmeLabel(programmes) : '']
+    .filter(Boolean).join(' + ');
+}
+function markerCount(rows) {
+  return schoolCount(rows.filter(d => d.kind !== 'programme')) + rows.filter(d => d.kind === 'programme').length;
+}
 function shownSchools() {
   return schoolRows().filter(d => chosenAreas().some(area => schoolInArea(d, area)));
 }
@@ -278,9 +287,10 @@ function restoreSelection() {
   if (state.baseline > state.date) { state.baseline = state.date; invalid = true; }
   if (state.area === state.compare) { state.compare = ''; invalid = true; }
   const legacySupport = state.contextView === 'support';
-  const legacy = stageIds.indexOf(location.hash.slice(1));
-  if (!params.has('step') && legacy >= 0) state.step = legacy + 1;
-  if (!params.has('step') && location.hash === '#population-section') { state.step = 4; state.changeView = 'population'; }
+  // Section names survive changes to the step numbering in older shared links.
+  const savedStage = stageIds.indexOf(location.hash.slice(1));
+  if (savedStage >= 0) state.step = savedStage + 1;
+  if (location.hash === '#population-section') { state.step = 4; state.changeView = 'population'; }
   // Older links opened this explanation as step 4; it now sits beside the school map.
   if (legacySupport) { state.contextView = defaults.contextView; state.step = 1; }
   // Older links could save 'no check chosen'; the context step now always opens on a default.
@@ -486,9 +496,6 @@ $('map').addEventListener('keydown', event => {
 $('course-source').href = data.sources.course;
 $('boundary-source').href = data.sources.boundaries;
 $('data-release').textContent = guide.release + '. Shared links save settings; later data revisions may change results.';
-// R: opening. Counts and ratios answer different questions; neither measures unmet need.
-$('opening-finding').textContent = `ODSP counts rose in ${guide.opening.counts_up} of 15 areas between June 2015 and June 2025. Per 1,000 residents, they fell in ${guide.opening.rates_down}.`;
-
 function areaStyle(feature) {
   const id = feature.properties.CMAUID;
   const selected = chosenAreas().includes(id);
@@ -567,8 +574,7 @@ function openSchoolPanel(marker, nearby = nearbySchools(marker.school)) {
   panelMarker?.getElement()?.classList.remove('selected');
   panelMarker = marker; marker.getElement()?.classList.add('selected');
   $('school-panel-title').textContent = new Set(records.map(d => d.city)).size > 1 ? 'Nearby school locations' : place.city;
-  $('school-panel-count').textContent = schoolLabel(records.filter(d => d.kind !== 'programme')) +
-    (records.some(d => d.kind === 'programme') ? ' + ' + programmeLabel(records.filter(d => d.kind === 'programme')) : '');
+  $('school-panel-count').textContent = schoolSiteLabel(records);
   $('school-panel-body').replaceChildren(schoolDetails(place, nearby));
   // Jump to step 2 with this school's area selected, to see its ODSP rate beside the others.
   const area = records.find(d => d.area && names.has(d.area))?.area;
@@ -603,8 +609,8 @@ $('school-panel-close').addEventListener('click', () => closeSchoolPanel());
 $('school-panel').addEventListener('keydown', event => {
   if (event.key === 'Escape') { event.preventDefault(); closeSchoolPanel(); }
 });
-// Merge markers that overlap at the current zoom into one marker numbered with the total
-// schools it holds. Zooming in splits them; clicking a cluster opens the panel for all of them.
+// Merge overlapping markers; counts include schools and hearing-support sites separately.
+// Zooming splits them; clicking opens the panel for the whole group.
 function clusterSchools() {
   if (!schoolMap) return;
   schoolLayer.clearLayers();
@@ -617,16 +623,16 @@ function clusterSchools() {
     if (group.length === 1) { seed.marker.addTo(schoolLayer); continue; }
     const places = group.map(g => g.marker.school), records = places.flatMap(d => d.records);
     const bounds = L.latLngBounds(places.map(d => [d.lat, d.lon]));
-    const count = schoolCount(records), cities = [...new Set(records.map(d => d.city))];
+    const count = markerCount(records), cities = [...new Set(records.map(d => d.city))];
     const icon = L.divIcon({className: 'school-marker cluster', iconSize: [30, 30], iconAnchor: [15, 15],
       html: '<span class="school-pin cluster-pin">' + count + '</span>'});
     const cluster = L.marker(bounds.getCenter(), {icon, autoPanOnFocus: false});
     cluster.school = {...places[0], lat: bounds.getCenter().lat, lon: bounds.getCenter().lng};
     const label = document.createElement('span');
-    label.textContent = count + ' schools · ' + cities.join(', ');
+    label.textContent = schoolSiteLabel(records) + ' · ' + cities.join(', ');
     cluster.bindTooltip(label, {direction: 'top', offset: [0, -14], className: 'school-name'});
     cluster.on('add', () => cluster.getElement().setAttribute('aria-label',
-      count + ' schools near ' + cities.join(', ') + '. Open school details.'));
+      schoolSiteLabel(records) + ' near ' + cities.join(', ') + '. Open school details.'));
     cluster.on('click', () => openSchoolPanel(cluster, places));
     cluster.addTo(schoolLayer);
   }
@@ -752,7 +758,7 @@ function renderMap() {
   const locations = [...d3.group(rows.filter(d => d.lon !== null && d.lat !== null), d => d.lon + ',' + d.lat)]
     .map(([, records]) => ({...records[0], records}));
   for (const place of locations) {
-    const count = schoolCount(place.records);
+    const count = markerCount(place.records);
     const icon = L.divIcon({className: 'school-marker location', iconSize: [24, 24], iconAnchor: [12, 12],
       html: '<span class="school-pin' + (place.kind === 'hospital' ? ' hospital' :
         place.kind === 'programme' ? ' programme' : '') + '">' +
@@ -787,7 +793,7 @@ function renderMap() {
   const institutions = rows.filter(d => d.kind !== 'programme');
   $('coverage').textContent = state.year.replace('-', '–') + ': ' + (institutions.length ? schoolLabel(institutions) : 'no listed institutions') +
     (programmes.length ? ' + ' + programmeLabel(programmes) + ' (programme dates in listings)' : '') +
-    '. Partial directory; numbers show how many schools a marker holds. Zoom in to separate nearby schools.';
+    '. Partial directory; marker numbers count schools and hearing-support sites. Zoom in to separate nearby locations.';
   const unplaced = rows.filter(d => d.location === null);
   if (unplaced.length) $('coverage').textContent += ' Coordinates are missing for ' + schoolLabel(unplaced) + ', so they are not mapped.';
 }
@@ -1002,7 +1008,7 @@ function renderChanges() {
       if (window.FigureViewer?.dialog.open) window.FigureViewer.dialog.close();
       state.breakdown = entry.part; state.group = entry.key;
       state.measure = state.categoryMeasure; state.historyScale = 'level';
-      state.changeView = 'history'; showStep(3);
+      state.changeView = 'history'; showStep(4);
     };
     const row = svg.append('g').attr('class', 'category-row').attr('data-group', entry.key)
       .attr('role', 'button').attr('tabindex', 0).attr('aria-label', description + '. Show history.')
@@ -1046,6 +1052,13 @@ function renderRanks() {
   const period = populationWindow();
   const rows = rateRows(period.end);
   const earlier = rateRows(period.start);
+  // Rscript analysis/site.R: comparison() and population_ranks(), before rounding.
+  const pairs = rows.map(end => ({start: earlier.find(d => d.area === end.area), end})).filter(d => d.start);
+  $('opening-finding').hidden = !pairs.length || period.start === period.end;
+  const subject = state.programme + (state.group === 'all' ? ' counts' : ' cases (' + groupName().toLowerCase() + ')');
+  $('opening-finding').textContent = subject + ' rose in ' + pairs.filter(d => d.end.value > d.start.value).length +
+    ' of ' + pairs.length + ' areas between ' + month(dateOf(period.start)) + ' and ' + month(dateOf(period.end)) +
+    '. Per 1,000 residents, they fell in ' + pairs.filter(d => d.end.rate < d.start.rate).length + '.';
   $('population-rows').replaceChildren();
   $('rank-key').replaceChildren(); $('rank-reading').textContent = '';
   $('population-readout').hidden = !rows.length || !earlier.length;
@@ -1422,12 +1435,13 @@ function schoolNotes(entries) {
 }
 // Rscript analysis/site.R and analysis/schools.R: keep original IDs, codes and stages.
 function renderSchools() {
-  if (!$('school-rows')) return; // The school list is commented out in index.html.
-  const matches = schoolRows();
-  const rows = shownSchools();
+  // Keep unplaced source records accessible without repeating the mapped school list.
+  const rows = shownSchools().filter(d => d.lat === null || d.lon === null);
+  $('unmapped-schools').hidden = !rows.length;
   rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const openSchools = new Set([...$('school-rows').querySelectorAll('details[open]')].map(el => el.dataset.school));
   $('school-rows').replaceChildren();
+  if (!rows.length) return;
   const provision = {all: 'All listed provision', provincial: 'Provincial / demonstration', hospital: 'Hospital-board schools'};
   const filters = [provision[state.code] || state.code,
     state.stage === 'all' ? 'both stages' : state.stage, state.year.replace('-', '–')].join(' · ');
@@ -1489,35 +1503,6 @@ function renderSchools() {
     school.append(summary, wrap);
     school.append(...schoolNotes(entries));
     $('school-rows').append(school);
-  }
-  if (!rows.length) {
-    const box = document.createElement('div');
-    box.className = 'empty';
-    const message = document.createElement('p');
-    const scope = chosenAreas().map(areaName).join(' or ');
-    message.textContent = chosenAreas().includes('505') && state.year > '2018-2019' ?
-      'Centre Jules-Léger is not listed in this year’s file. This does not establish an absence of provision.' :
-      'No schools in the selected groups are listed in ' + scope +
-      '. Other special education provision is not shown.';
-    if (matches.length) {
-      const cities = [...new Set(matches.map(d => d.city))].sort();
-      const where = cities.length <= 4 ? new Intl.ListFormat('en-GB').format(cities) : 'other places';
-      message.textContent += ' Matching schools are listed in ' + where + '.';
-    } else message.textContent += ' Try another code or stage for ' + state.year.replace('-', '–') + '.';
-    const actions = document.createElement('div');
-    actions.className = 'empty-actions';
-    if (state.code !== 'all' || state.stage !== 'all') {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Clear school filters';
-      button.addEventListener('click', () => {
-        state.code = 'all'; state.stage = 'all'; mapView = null; render();
-        $('code').focus({preventScroll: true});
-      });
-      actions.append(button);
-    }
-    box.append(message, actions);
-    $('school-rows').append(box);
   }
 }
 // Rscript analysis/site.R: comparison() and population_ranks() back the final request.

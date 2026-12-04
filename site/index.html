@@ -142,6 +142,7 @@
                   <div id="school-panel-body"></div>
                 </aside>
                 <div class="map-key" role="group" aria-label="Map legend">
+                  <span id="map-key-areas"></span>
                   <span><i class="key-area"></i>Other area with caseload data</span
                   ><span><i class="key-point"></i>Provincial / demonstration</span
                   ><span><i class="key-hospital"></i>Hospital-board school</span
@@ -156,6 +157,12 @@
               <p id="map-help" class="small-note">
                 Select a marker for school details. Drag to move; use + / − to zoom.
               </p>
+              <details id="unmapped-schools" class="research-detail" hidden>
+                <summary>Schools without map coordinates</summary>
+                <p class="small-note">These schools are listed in the source but cannot be placed on the map.</p>
+                <p id="school-summary" class="small-note"></p>
+                <div id="school-rows"></div>
+              </details>
               <div class="support-note">
                 <p>How do schools and household support connect?</p>
                 <button
@@ -361,8 +368,8 @@
           </div>
           <div id="population-section" hidden>
             <!-- Population is annual. Separate June controls keep quarterly history choices intact. -->
-            <!-- Rscript analysis/site.R: opening uses June cases and July population in 2015/2025. -->
-            <p id="opening-finding" class="finding"></p>
+            <!-- Rscript analysis/site.R: comparison() and population_ranks(), using the selected category and June years. -->
+            <p id="opening-finding" class="finding" aria-live="polite"></p>
             <p id="population-scope" class="small-note"></p>
             <p class="small-note">
               Counts describe case volume; population ratios help compare differently sized areas.
