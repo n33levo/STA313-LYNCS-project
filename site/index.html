@@ -1,193 +1,748 @@
 <!doctype html>
 <html lang="en-GB">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Compare Ontario assistance caseloads, population and case composition, alongside selected specialised schools.">
-  <title>LYNCS | Schools and social assistance</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="vendor/d3.min.js"></script>
-  <script defer src="vendor/leaflet.js"></script>
-  <script defer src="data/data.js"></script>
-  <script defer src="data/geography.js"></script>
-  <script defer src="data/context.js"></script>
-  <script defer src="data/guide.js"></script>
-  <script defer src="data/schools.js"></script>
-  <script defer src="data/research.js"></script>
-  <script defer src="research.js"></script>
-  <script defer src="app.js"></script>
-  <script defer src="panel.js"></script>
-  <script defer src="motion.js"></script>
-  <script defer src="viewer.js"></script>
-</head>
-<body>
-<a class="skip" href="#guide-nav">Skip to the visualisation</a>
-<div id="site-page">
-<header class="masthead"><a class="wordmark" href="#top">LYNCS</a><span class="audience">For Ontario policy analysts</span></header>
-<main id="top">
-  <section class="intro" aria-labelledby="title">
-    <div><p class="eyebrow">Ontario · 15 metropolitan areas</p><h1 id="title">Special schools &amp;<br>social assistance.</h1></div>
-    <div class="intro-note">
-      <!-- Rscript analysis/site.R: opening uses June cases and July population in 2015/2025. -->
-      <p id="opening-finding"></p>
-      <!-- Rscript analysis/research.R: household_rules(); analysis/site.R checks the four school codes. -->
-      <p class="small-note">Under <a href="https://www.ontario.ca/document/ontario-disability-support-program-policy-directives-income-support/22-who-eligible">ODSP rules</a>, a dependent child at a qualifying boarding school stays in the family's assistance calculation. Explore specialised school locations alongside area caseloads.</p>
-      <p class="small-note">Population ratios are exploratory: assistance boundaries are unconfirmed.</p>
-      <div class="intro-actions"><button id="start-example" type="button">Start with London and Brantford</button><button id="explore-mode" type="button" class="text-button">Explore your own comparison</button></div>
-    </div>
-  </section>
-  <!-- Areas follow the guide. Each chart keeps its own relevant controls nearby. -->
-  <div class="selection-bar"><p id="selection-status" aria-live="polite"></p><details id="selection-controls"><summary>Change areas</summary>
-    <form class="controls" onsubmit="return false">
-      <label>Metropolitan area<select id="area"></select></label><label>Compare with<select id="compare"></select></label>
-      <button type="button" id="reset">Reset</button>
-    </form>
-  </details></div>
-  <p id="restore-note" class="small-note" hidden></p>
-  <nav id="guide-nav" class="guide-nav" aria-label="Comparison steps">
-    <button type="button" data-step="1">1. Schools</button><button type="button" data-step="2">2. Cases</button><button type="button" data-step="3">3. Change</button><button type="button" data-step="4">4. Context</button><button type="button" data-step="5">5. Ask next</button>
-  </nav>
-  <section id="explore" class="guide-step" data-stage="1" aria-labelledby="explore-title">
-    <div class="section-heading"><h2 id="explore-title" tabindex="-1">1. Find specialised schools</h2><p>Find schools in the selected areas. These locations show institutions, not where pupils live.</p></div>
-    <div class="explorer">
-      <figure class="map-panel">
-        <figcaption>Specialised school locations <button id="extent" type="button" class="text-button">Show all Ontario</button></figcaption>
-        <div class="map-frame">
-          <div id="map" class="map" tabindex="0" role="group" aria-label="Interactive map of Ontario" aria-describedby="map-help"></div>
-          <div class="map-controls" role="group" aria-label="Map controls"><button id="map-in" type="button" aria-label="Zoom in">+</button><button id="map-out" type="button" aria-label="Zoom out">−</button><button id="map-reset" type="button">Reset map</button></div>
-        </div>
-        <div class="map-key"><span><i class="key-area"></i>Area with caseload data</span><span><i class="key-point"></i>Provincial / demonstration</span><span><i class="key-hospital"></i>Hospital-board school</span><span id="programme-key" hidden><i class="key-programme"></i>Hearing programme/support site</span></div>
-        <!-- Rscript analysis/site.R and analysis/schools.R: named institutions, not source entries. -->
-        <p class="small-note" id="coverage"></p>
-        <!-- Rscript analysis/research.R: household_rules() checks the province-wide dependent-child rule. -->
-        <p id="map-help" class="small-note">Select a marker for school details. Drag to move; use + / − to zoom.</p>
-        <div class="support-note"><p>How do schools and household support connect?</p><button type="button" class="text-button" data-support aria-controls="context-panel" aria-expanded="false">See the policy and monthly example →</button></div>
-      </figure>
-      <div class="school-directory">
-        <details id="school-details"><summary>Filter schools</summary>
-          <div class="filter-fields"><label>School year<select id="year"></select></label><label>School provision<select id="code"><option value="all">All listed provision</option><option value="provincial">Provincial / demonstration</option><option value="hospital">Hospital-board schools</option><option>Deaf</option><option>Blind</option><option>Deaf/Blind</option><option>Demonstration</option></select></label><label>Stage<select id="stage"><option value="all">Both stages</option><option>Elementary</option><option>Secondary</option></select></label></div>
-        </details>
-          <!-- Rscript analysis/schools.R: named board sites are included automatically at their stated dates. -->
-          <div id="schools"><h3>Schools in these areas</h3><p class="small-note" id="school-summary"></p>
-            <div id="school-rows" class="school-list"></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Compare Ontario assistance caseloads, population and case composition, alongside selected specialised schools." />
+    <title>LYNCS | Schools and social assistance</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="vendor/leaflet.css" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="vendor/d3.min.js"></script>
+    <script defer src="vendor/leaflet.js"></script>
+    <script defer src="data/data.js"></script>
+    <script defer src="data/geography.js"></script>
+    <script defer src="data/context.js"></script>
+    <script defer src="data/guide.js"></script>
+    <script defer src="data/schools.js"></script>
+    <script defer src="data/research.js"></script>
+    <script defer src="areas.js"></script>
+    <script defer src="research.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="panel.js"></script>
+    <script defer src="motion.js"></script>
+    <script defer src="viewer.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#guide-nav">Skip to the visualisation</a>
+    <div id="site-page">
+      <header class="masthead">
+        <a class="wordmark" href="#top">LYNCS</a
+        ><span class="audience">For Ontario policy analysts</span>
+      </header>
+      <main id="top">
+        <section class="intro" aria-labelledby="title">
+          <div>
+            <h1 id="title">Special schools &amp;<br />social assistance in Ontario.</h1>
           </div>
-        <details class="research-detail school-sources"><summary>Sources and coverage</summary>
-          <p id="programme-note" class="small-note"></p>
-          <p class="small-note">Provincial/demonstration and <a href="https://www.ontario.ca/document/special-education-ontario-policy-and-resource-guide-kindergarten-grade-12/hospital-boards">hospital-board schools</a> come from the Ministry files. Board-reported hearing sites are included automatically with 2024–25 locations; programme dates appear in each listing. This is a partial directory. Visiting-teacher provision is not mapped.</p>
-          <p class="small-note">Centre Jules-Léger's 2024–25 listing supplements the course file: its <a href="https://ccjl.ca/wp-content/uploads/2026/02/CCJL-rapport-annuel-2025-vf-janv2026.pdf">annual report</a> confirms operation; the point uses a <a href="https://services1.arcgis.com/B6yKvIZqzuOr0jBR/ArcGIS/rest/services/ON_Publicly_Funded_Schools/FeatureServer/27">2023 geocoded address</a>. Missing listings or coverage do not mean zero schools or cases.</p>
+          <div class="intro-note">
+            <h3 class="research-question">
+              Where are Ontario's specialised schools, and how do social assistance caseloads differ
+              across the 15 metropolitan areas?
+            </h3>
+            <!-- Rscript analysis/research.R: household_rules(); analysis/site.R checks the four school codes. -->
+            <p class="intro-context">
+              Caseloads cover Ontario Works (OW) and the Ontario Disability Support Program (ODSP).
+              Under
+              <a
+                href="https://www.ontario.ca/document/ontario-disability-support-program-policy-directives-income-support/22-who-eligible"
+                >ODSP rules</a
+              >, a child at a qualifying boarding school stays in the family's assistance
+              calculation, so school locations are shown alongside caseloads.
+            </p>
+            <div class="intro-actions">
+              <button id="start-example" type="button">Start with London and Brantford</button
+              ><button id="explore-mode" type="button" class="text-button">
+                Explore your own comparison
+              </button>
+            </div>
+          </div>
+        </section>
+        <!-- Areas follow the guide. Each chart keeps its own relevant controls nearby. -->
+        <div class="selection-bar">
+          <p id="selection-status" class="visually-hidden" aria-live="polite"></p>
+          <form id="selection-controls" class="area-controls" onsubmit="return false">
+            <label>Metropolitan area<select id="area"></select></label
+            ><label>Compare with<select id="compare"></select></label>
+            <button type="button" id="reset">Reset</button>
+          </form>
+        </div>
+        <p id="restore-note" class="small-note" hidden></p>
+        <nav id="guide-nav" class="guide-nav" aria-label="Comparison steps">
+          <button type="button" data-step="1">1. Schools</button
+          ><button type="button" data-step="2">2. Schools &amp; cases</button
+          ><button type="button" data-step="3">3. Cases</button
+          ><button type="button" data-step="4">4. Change</button
+          ><button type="button" data-step="5">5. Context</button
+          ><button type="button" data-step="6">6. Ask next</button>
+        </nav>
+        <section id="explore" class="guide-step" data-stage="1" aria-labelledby="explore-title">
+          <div class="section-heading">
+            <h2 id="explore-title" tabindex="-1">1. Find specialised schools</h2>
+            <p>
+              Provincial schools for Deaf and blind students, demonstration schools and
+              hospital-board schools in the selected areas. Select a marker to see each school's
+              provision and stage.
+            </p>
+          </div>
+          <div id="school-filters" class="school-filters" role="group" aria-label="Filter schools">
+            <div id="filter-body" class="filter-fields">
+              <label>School year<select id="year"></select></label
+              ><label
+                >School provision<select id="code">
+                  <option value="all">All listed provision</option>
+                  <option value="provincial">Provincial / demonstration</option>
+                  <option value="hospital">Hospital-board schools</option>
+                  <option>Deaf</option>
+                  <option>Blind</option>
+                  <option>Deaf/Blind</option>
+                  <option>Demonstration</option>
+                </select></label
+              ><label
+                >Stage<select id="stage">
+                  <option value="all">Both stages</option>
+                  <option>Elementary</option>
+                  <option>Secondary</option>
+                </select></label
+              >
+            </div>
+          </div>
+          <div class="explorer">
+            <figure class="map-panel">
+              <figcaption>Specialised school locations</figcaption>
+              <div class="map-frame">
+                <div
+                  id="map"
+                  class="map"
+                  tabindex="0"
+                  role="group"
+                  aria-label="Interactive map of Ontario"
+                  aria-describedby="map-help"></div>
+                <div class="map-controls" role="group" aria-label="Map controls">
+                  <button id="map-in" type="button" aria-label="Zoom in">+</button
+                  ><button id="map-out" type="button" aria-label="Zoom out">−</button
+                  ><button id="map-reset" type="button">Reset map</button>
+                </div>
+                <aside
+                  id="school-panel"
+                  class="school-panel"
+                  aria-labelledby="school-panel-title"
+                  hidden>
+                  <header>
+                    <div>
+                      <h3 id="school-panel-title" tabindex="-1"></h3>
+                      <p id="school-panel-count" class="record-note"></p>
+                    </div>
+                    <button id="school-panel-close" type="button" aria-label="Close school details">
+                      ×
+                    </button>
+                  </header>
+                  <div id="school-panel-body"></div>
+                </aside>
+                <div class="map-key" role="group" aria-label="Map legend">
+                  <span id="map-key-areas"></span>
+                  <span><i class="key-area"></i>Other area with caseload data</span
+                  ><span><i class="key-point"></i>Provincial / demonstration</span
+                  ><span><i class="key-hospital"></i>Hospital-board school</span
+                  ><span id="programme-key" hidden
+                    ><i class="key-programme"></i>Hearing programme/support site</span
+                  >
+                </div>
+              </div>
+              <!-- Rscript analysis/site.R and analysis/schools.R: named institutions, not source entries. -->
+              <p class="small-note" id="coverage"></p>
+              <!-- Rscript analysis/research.R: household_rules() checks the province-wide dependent-child rule. -->
+              <p id="map-help" class="small-note">
+                Select a marker for school details. Drag to move; use + / − to zoom.
+              </p>
+              <details id="unmapped-schools" class="research-detail" hidden>
+                <summary>Schools without map coordinates</summary>
+                <p class="small-note">These schools are listed in the source but cannot be placed on the map.</p>
+                <p id="school-summary" class="small-note"></p>
+                <div id="school-rows"></div>
+              </details>
+              <div class="support-note">
+                <p>How do schools and household support connect?</p>
+                <button
+                  type="button"
+                  class="text-button"
+                  data-support
+                  aria-controls="context-panel"
+                  aria-expanded="false">
+                  See the policy and monthly example →
+                </button>
+              </div>
+            </figure>
+          </div>
+          <button class="next" type="button" data-next="2">
+            Next: set schools beside assistance cases →
+          </button>
+        </section>
+        <!-- Schools and caseloads side by side: an area-level pairing, not a link between pupils and cases. -->
+        <section id="link" class="guide-step" data-stage="2" aria-labelledby="link-title" hidden>
+          <div class="section-heading">
+            <h2 id="link-title" tabindex="-1">2. Set schools beside assistance cases</h2>
+            <p>
+              Cases per 1,000 residents in each of the 15 areas, next to the number of named
+              specialised schools there. Under ODSP rules a child at a qualifying boarding school
+              stays in the family's case; Ontario Works is shown for comparison. Select a row to
+              choose an area.
+            </p>
+          </div>
+          <div class="local-controls">
+            <fieldset class="programme-choice">
+              <legend>Programme</legend>
+              <label
+                ><input type="radio" name="link-programme" value="ODSP" data-programme />ODSP</label
+              ><label
+                ><input type="radio" name="link-programme" value="OW" data-programme />Ontario
+                Works</label
+              >
+            </fieldset>
+          </div>
+          <p id="link-scope" class="small-note"></p>
+          <div id="link-chart" class="link-chart" role="table" aria-label="Assistance cases per 1,000 residents and named specialised schools by area"></div>
+          <p id="link-finding" class="finding" aria-live="polite"></p>
+          <p class="small-note">
+            Side-by-side values do not show that the same families are involved. Schools serve
+            catchments beyond their host city, and the files do not link pupils to assistance cases.
+            Cases are benefit units (one person or family), not people; the denominator is all
+            residents. Board hearing-programme sites are not counted as schools.
+          </p>
+          <button class="next" type="button" data-next="3">Next: compare the caseloads →</button>
+        </section>
+        <section
+          id="profiles"
+          class="guide-step"
+          data-stage="3"
+          aria-labelledby="profiles-title"
+          hidden>
+          <div class="section-heading">
+            <h2 id="profiles-title" tabindex="-1">3. Compare the caseloads</h2>
+            <p>
+              One square represents 1% of an area's cases. Partial shading shows a fraction. Select
+              a category to follow it.
+            </p>
+          </div>
+          <div class="profile-controls">
+            <div class="local-controls">
+              <fieldset class="programme-choice">
+                <legend>Programme</legend>
+                <label
+                  ><input
+                    type="radio"
+                    name="profile-programme"
+                    value="ODSP"
+                    data-programme />ODSP</label
+                ><label
+                  ><input type="radio" name="profile-programme" value="OW" data-programme />Ontario
+                  Works</label
+                >
+              </fieldset>
+              <label>Quarter<select id="snapshot-quarter"></select></label
+              ><label
+                >Break down by<select id="breakdown">
+                  <option value="family">Family type</option>
+                  <option value="age">Applicant age</option>
+                  <option value="size">Family size</option>
+                  <option value="duration">Time on assistance</option>
+                </select></label
+              >
+            </div>
+            <button id="clear-group" type="button">All cases</button>
+          </div>
+          <p id="profile-selection" class="small-note" aria-live="polite"></p>
+          <div id="profile-grid" class="profile-grid"></div>
+          <p id="profile-finding" class="finding" aria-live="polite"></p>
+          <p id="profile-limit" class="small-note"></p>
+          <p id="duration-overview" class="small-note"></p>
+          <details id="composition-details" class="research-detail">
+            <summary>How does this compare across all 15 areas?</summary>
+            <p id="composition-scope" class="small-note"></p>
+            <p class="small-note">
+              Darker green means a larger share of cases, on the same 0–100% scale. Select a cell to
+              follow that area and category.
+            </p>
+            <div
+              id="composition-matrix"
+              class="matrix-chart"
+              tabindex="0"
+              role="group"
+              aria-label="Case composition across all 15 areas; scroll sideways on a narrow screen"></div>
+          </details>
+          <details id="area-comparison" class="research-detail">
+            <summary>Compare case counts across the 15 areas</summary>
+            <figure class="comparison-panel">
+              <figcaption id="comparison-title">Caseloads across the 15 areas</figcaption>
+              <div class="comparison-labels">
+                <span>Metropolitan area</span><span id="measure-heading">Cases · from zero</span>
+              </div>
+              <div id="comparison"></div>
+              <p id="comparison-note" class="small-note"></p>
+            </figure>
+          </details>
+          <button class="next" type="button" data-next="4">Next: check the change →</button>
+        </section>
+        <section
+          id="history-section"
+          class="guide-step"
+          data-stage="4"
+          aria-labelledby="history-title"
+          hidden>
+          <div class="section-heading">
+            <h2 id="history-title" tabindex="-1">4. Check the change</h2>
+            <p id="history-scope"></p>
+          </div>
+          <div class="view-tabs" role="group" aria-label="Change view">
+            <button type="button" data-change="history">Cases through time</button
+            ><button type="button" data-change="categories">Category changes</button
+            ><button type="button" data-change="population">Counts and population</button>
+          </div>
+          <div class="local-controls change-controls">
+            <fieldset class="programme-choice">
+              <legend>Programme</legend>
+              <label
+                ><input
+                  type="radio"
+                  name="history-programme"
+                  value="ODSP"
+                  data-programme />ODSP</label
+              ><label
+                ><input type="radio" name="history-programme" value="OW" data-programme />Ontario
+                Works</label
+              >
+            </fieldset>
+            <div id="quarter-controls" class="date-fields">
+              <label>Earlier quarter<select id="baseline"></select></label
+              ><label>Later quarter<select id="date"></select></label>
+            </div>
+            <div id="population-controls" class="date-fields" hidden>
+              <label>Earlier June<select id="population-start"></select></label
+              ><label>Later June<select id="population-end"></select></label>
+            </div>
+            <label id="history-measure">Show<select id="measure"></select></label>
+            <fieldset id="category-measure" class="programme-choice" hidden>
+              <legend>Compare changes in</legend>
+              <label
+                ><input type="radio" name="category-measure" value="cases" checked />Number of
+                cases</label
+              ><label
+                ><input type="radio" name="category-measure" value="share" />Share of cases</label
+              >
+            </fieldset>
+          </div>
+          <div id="history-view">
+            <div id="history" class="history"></div>
+            <div id="history-readout" class="finding" aria-live="polite"></div>
+            <p id="change-insight" class="small-note"></p>
+            <p class="small-note">
+              Snapshots show net changes, not individual entries and exits. ↑ / ↓ mean increase /
+              decrease, not better / worse.
+            </p>
+            <button class="next" type="button" data-change="categories">
+              Next: compare the categories →
+            </button>
+          </div>
+          <div id="category-view" hidden>
+            <p id="change-reading" class="small-note"></p>
+            <div id="change-key" class="chart-key" role="group" aria-label="Area colours"></div>
+            <!-- Rscript analysis/run.R: category partitions and identical single/one-person counts. Rscript analysis/research.R: compare_areas(). -->
+            <div
+              id="change-grid"
+              class="category-chart"
+              tabindex="0"
+              role="group"
+              aria-label="Category changes in the selected areas; scroll sideways on a narrow screen"></div>
+            <p class="small-note scroll-hint">Scroll sideways for the exact figures.</p>
+            <p id="change-total" class="small-note"></p>
+            <p id="change-duplicate" class="small-note"></p>
+            <p class="small-note">
+              Each breakdown describes the same caseload. Do not add across breakdowns. Select a row
+              to see its history.
+            </p>
+            <button class="next" type="button" data-change="population">
+              Next: check population →
+            </button>
+          </div>
+          <div id="population-section" hidden>
+            <!-- Population is annual. Separate June controls keep quarterly history choices intact. -->
+            <!-- Rscript analysis/site.R: comparison() and population_ranks(), using the selected category and June years. -->
+            <p id="opening-finding" class="finding" aria-live="polite"></p>
+            <p id="population-scope" class="small-note"></p>
+            <p class="small-note">
+              Counts describe case volume; population ratios help compare differently sized areas.
+              Both columns use the same date. Rank 1 is highest; spacing shows rank.
+            </p>
+            <div id="rank-key" class="chart-key" aria-label="Area colours"></div>
+            <div
+              id="rank-bridge"
+              class="rank-bridge"
+              tabindex="0"
+              role="group"
+              aria-label="Area rankings; scroll horizontally on a narrow screen"></div>
+            <p class="small-note scroll-hint">Scroll sideways to see both rankings.</p>
+            <p id="rank-reading" class="finding"></p>
+            <div class="table-wrap">
+              <table id="population-readout">
+                <caption id="population-caption"></caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Area</th>
+                    <th scope="col">Population change</th>
+                    <th scope="col">Cases per 1,000</th>
+                    <th scope="col">Ratio change</th>
+                  </tr>
+                </thead>
+                <tbody id="population-rows"></tbody>
+              </table>
+            </div>
+            <p id="rank-finding" class="finding"></p>
+            <p class="small-note">
+              Exploratory: June cases use July 1 population; assistance boundaries are unconfirmed.
+              The denominator is all residents, not people eligible for assistance.
+            </p>
+            <button class="next" type="button" data-next="5">Next: check the context →</button>
+          </div>
+        </section>
+        <section
+          id="context"
+          class="guide-step"
+          data-stage="5"
+          aria-labelledby="context-title"
+          hidden>
+          <div class="section-heading">
+            <h2 id="context-title" tabindex="-1">5. Check the context</h2>
+            <p>
+              Choose a question for these areas. Each check states its own period and population.
+            </p>
+          </div>
+          <div class="context-controls">
+            <label class="inline-label"
+              >Check<select id="context-view">
+                <option value="income">Case composition and low income</option>
+                <option value="disability">Disability and ODSP</option>
+                <option value="employment">Ontario Works and unemployment</option>
+                <option value="spending">Provincial assistance spending</option>
+              </select></label
+            >
+            <fieldset class="programme-choice" id="context-programme" hidden>
+              <legend>Programme</legend>
+              <label
+                ><input
+                  type="radio"
+                  name="context-programme"
+                  value="ODSP"
+                  data-programme />ODSP</label
+              ><label
+                ><input type="radio" name="context-programme" value="OW" data-programme />Ontario
+                Works</label
+              >
+            </fieldset>
+            <label id="income-category-label" class="inline-label" hidden
+              >Case category<select id="income-category"></select
+            ></label>
+            <label id="context-year-label" class="inline-label" hidden
+              >Reference year<select id="context-year"></select
+            ></label>
+            <label id="employment-period-label" class="inline-label" hidden
+              >Period<select id="employment-period">
+                <option value="pandemic">2019–2021</option>
+                <option value="selection">Selected dates</option>
+              </select></label
+            >
+          </div>
+          <h3 id="context-heading"></h3>
+          <p id="context-explanation" class="small-note"></p>
+          <div
+            id="context-key"
+            class="chart-key"
+            role="group"
+            aria-label="Chart legend"
+            hidden></div>
+          <div id="context-chart" class="context-chart"></div>
+          <div id="context-finding" class="finding" aria-live="polite"></div>
+          <p id="context-limit" class="small-note"></p>
+          <p id="context-source" class="small-note"></p>
+          <div id="spending-context" hidden>
+            <label class="inline-label"
+              >Fiscal year<select id="spending-year">
+                <option>2024-25</option>
+                <option>2025-26</option>
+              </select></label
+            >
+            <div id="spending-totals" class="spending-totals"></div>
+            <div id="spending-finding" class="spending-change" aria-live="polite"></div>
+            <div id="spending-chart" class="spending-chart"></div>
+            <div id="spending-components" class="signal-summary spending-components"></div>
+            <p id="spending-next" class="small-note"></p>
+            <p id="spending-estimate" class="small-note"></p>
+            <details class="research-detail">
+              <summary>Calculation and limits</summary>
+              <p class="small-note">
+                Amounts are nominal accrual expenses, not a cash-payment record. Average cases use
+                four provincial snapshots per fiscal year. The case-count component multiplies the
+                change in cases by the mean of the two expense-per-case values. The other component
+                multiplies the change in expense per case by the mean of the two case counts. These
+                add to the expense change before rounding. OW includes First Nations estimates.
+                Expenditure per average case is not a benefit payment. Original estimates can be
+                revised; they are not final authorised spending. The Education accounts do not
+                isolate the mapped schools on a comparable basis.
+              </p>
+            </details>
+            <details id="spending-history-details" class="research-detail">
+              <summary>Ten years of provincial spending</summary>
+              <div id="spending-history" class="spending-chart"></div>
+              <p id="spending-history-finding" class="small-note"></p>
+            </details>
+          </div>
+          <!-- Policy context is sourced, not an effect estimated from these series. -->
+          <details id="cerb-note" hidden>
+            <summary>Why might the measures move differently?</summary>
+            <p class="small-note">
+              Federal income support is one explanation to investigate. The
+              <a href="https://fao-on.org/en/report/fa2305-mccss/"
+                >FAO links lower provincial OW caseloads to pandemic support</a
+              >; this chart does not estimate a local effect. Check applications, closures and
+              reported federal income.
+              <a
+                href="https://www.canada.ca/en/employment-social-development/news/2020/04/canadians-can-now-apply-for-the-canada-emergency-response-benefit.html"
+                >CERB applications opened on 6 April 2020</a
+              >.
+            </p>
+          </details>
+          <button class="next" type="button" data-next="6">Next: decide what to ask →</button>
+        </section>
+        <section
+          id="next-steps"
+          class="guide-step"
+          data-stage="6"
+          aria-labelledby="next-title"
+          hidden>
+          <div class="section-heading">
+            <h2 id="next-title" tabindex="-1">6. Decide what to ask next</h2>
+          </div>
+          <p id="final-finding" class="finding"></p>
+          <p id="next-request"></p>
+          <div class="intro-actions">
+            <button type="button" id="copy-link">Copy comparison link</button
+            ><button type="button" id="keep-exploring">Explore your own comparison</button>
+          </div>
+          <p id="copy-status" class="small-note" role="status"></p>
+          <input id="share-url" aria-label="Comparison link to copy" readonly hidden />
+          <details>
+            <summary>Investigating service demand</summary>
+            <p class="small-note">
+              Compare referrals, waiting times and capacity before recommending changes to
+              provision. Confirm the boundaries before quoting population ratios.
+            </p>
+          </details>
+          <p id="school-request" class="small-note">
+            For schools, request comparable pupils' home areas, referrals, waiting times and
+            capacity before assessing provision.
+          </p>
+        </section>
+        <details class="methods">
+          <summary>Methods and limits</summary>
+          <div class="source-copy">
+            <p>
+              Ontario Works (OW) and Ontario Disability Support Program (ODSP) cases describe a
+              person or family unit receiving assistance. Counts measure scale; shares describe
+              composition. Cases per 1,000 residents are not the percentage of people receiving
+              support.
+            </p>
+            <!-- Rscript analysis/site.R checks these fields and the source totals. -->
+            <p>
+              Age refers to the primary applicant; family size counts people in a case. Duration is
+              consecutive time on assistance at the snapshot. Separate breakdowns cannot identify,
+              for example, older single parents. Snapshots do not show transfers or explain why
+              cases ended.
+            </p>
+            <p>
+              The population table uses 2021 boundaries; the assistance boundary year is
+              unspecified. Ranks average tied positions. Income comparisons sum four quarterly
+              category counts and divide by four quarterly totals. These are not unique annual
+              recipients. Survey disability covers people aged 15+ in private dwellings and is not a
+              measure of ODSP eligibility. E flags mean use with caution.
+            </p>
+            <!-- analysis/external.R selects the seasonally adjusted labour series and retains its standard errors. -->
+            <p>
+              Unemployment rates are seasonally adjusted three-month moving averages. The source
+              table includes their standard errors.
+            </p>
+            <p>
+              <a id="course-source" href="https://github.com/mjmoon/sta313-project-datasets"
+                >Course school and assistance files</a
+              >
+              · <a id="boundary-source" href="https://geo.statcan.gc.ca/">2021 boundaries</a> ·
+              Statistics Canada:
+              <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+                >population</a
+              >,
+              <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110001801"
+                >low income</a
+              >,
+              <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310075001"
+                >disability</a
+              >,
+              <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410045901"
+                >unemployment</a
+              >.
+            </p>
+            <p>
+              School counts group source IDs using the
+              <a href="https://www.pdsbnet.ca/schools">official directory</a>. W. Ross Macdonald is
+              one institution. Hospital-board schools are identified through the
+              <a
+                href="https://data.ontario.ca/dataset/school-board-and-school-authority-contact-information"
+                >Ministry authority registry</a
+              >. Locations retain each school-year file's reported coordinates; these do not
+              establish campus-move dates. These two groups do not cover every special education
+              service.
+              <a href="https://www.pdsbnet.ca/cms/One.aspx?pageId=650940&amp;portalId=338066"
+                >Demonstration-school catchments</a
+              >
+              and
+              <a
+                href="https://www.pdsbnet.ca/schools/admissions/school_for_the_deaf_admissions/catchment_area"
+                >deaf-school catchments</a
+              >
+              extend beyond host cities. The files do not link pupils to assistance cases.
+            </p>
+          </div>
+        </details>
+        <!-- Rscript analysis/schools.R: named board sites are included automatically at their stated dates. -->
+        <details class="methods">
+          <summary>School sources and coverage</summary>
+          <div class="source-copy">
+            <p id="programme-note"></p>
+            <p>
+              Provincial/demonstration and
+              <a
+                href="https://www.ontario.ca/document/special-education-ontario-policy-and-resource-guide-kindergarten-grade-12/hospital-boards"
+                >hospital-board schools</a
+              >
+              come from the Ministry files. Board-reported hearing sites are included
+              automatically with 2024–25 locations; programme dates appear in each listing. This
+              is a partial directory. Visiting-teacher provision is not mapped.
+            </p>
+            <p>
+              Centre Jules-Léger's 2024–25 listing supplements the course file: its
+              <a
+                href="https://ccjl.ca/wp-content/uploads/2026/02/CCJL-rapport-annuel-2025-vf-janv2026.pdf"
+                >annual report</a
+              >
+              confirms operation; the point uses a
+              <a
+                href="https://services1.arcgis.com/B6yKvIZqzuOr0jBR/ArcGIS/rest/services/ON_Publicly_Funded_Schools/FeatureServer/27"
+                >2023 geocoded address</a
+              >. Missing listings or coverage do not mean zero schools or cases.
+            </p>
+          </div>
+        </details>
+        <details class="methods">
+          <summary>Project question</summary>
+          <p class="small-note">
+            Where are Ontario's specialised schools, and how do social assistance (OW and ODSP)
+            caseloads differ across the 15 metropolitan areas we cover?
+          </p>
+        </details>
+      </main>
+      <footer><p id="data-release" class="small-note"></p></footer>
+    </div>
+    <div id="panel-scrim" hidden></div>
+    <aside
+      id="context-panel"
+      class="context-panel"
+      role="dialog"
+      aria-labelledby="panel-title"
+      hidden>
+      <header>
+        <p class="eyebrow">School policy · Ontario</p>
+        <button type="button" id="close-context" aria-label="Close policy panel">Close ×</button>
+        <h2 id="panel-title" tabindex="-1">School attendance and ODSP household support</h2>
+      </header>
+      <p id="support-explanation">
+        At a qualifying government-funded boarding school, a dependent child remains part of the
+        family's ODSP benefit unit.
+      </p>
+      <!-- Rscript analysis/research.R: household_rules(); the moving dot illustrates the rule, not a measured journey. -->
+      <div id="support-context">
+        <svg
+          id="attendance-example"
+          viewBox="0 0 360 170"
+          role="img"
+          aria-label="A dependent child stays in the ODSP benefit unit during qualifying boarding-school attendance">
+          <rect
+            x="10"
+            y="10"
+            width="340"
+            height="140"
+            rx="10"
+            fill="none"
+            stroke="#78908c"
+            stroke-dasharray="4 4" />
+          <text x="180" y="34" text-anchor="middle">Family's ODSP benefit unit</text>
+          <path
+            d="M40 98V76L65 55L90 76V98ZM240 98V62H310V98M253 73H262M280 73H289M253 84H262M280 84H289"
+            fill="none"
+            stroke="#3b5853"
+            stroke-width="2" />
+          <path d="M108 86H218" stroke="#78908c" stroke-dasharray="3 4" />
+          <g id="pupil-token">
+            <circle cx="112" cy="67" r="5" fill="#2166ac" />
+            <path d="M103 85Q103 75 112 75Q121 75 121 85" fill="#2166ac" />
+          </g>
+          <text x="65" y="120" text-anchor="middle">Home</text>
+          <text x="275" y="120" text-anchor="middle">Boarding school</text>
+          <text x="180" y="142" text-anchor="middle" class="policy-constant">
+            Child remains included
+          </text>
+        </svg>
+        <h3>A monthly example</h3>
+        <p id="support-assumptions" class="small-note"></p>
+        <div id="support-totals" class="support-totals" aria-live="polite"></div>
+        <p class="small-note">
+          Qualifying attendance alone does not change this calculation. These are illustrative
+          amounts, not observed payments.
+        </p>
+        <details id="household-example" class="research-detail">
+          <summary>Change the example and see the calculation</summary>
+          <div class="context-controls">
+            <label
+              >Children under 18<select id="support-children">
+                <option>1</option>
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+              </select></label
+            ><label
+              >Allowable monthly shelter cost ($)<input
+                id="support-rent"
+                type="number"
+                min="0"
+                step="10"
+                value="1200"
+            /></label>
+          </div>
+          <div id="support-calculation" class="support-calculation"></div>
+          <p class="small-note">
+            One eligible parent, no deductible income or additional allowances; July 2026 rules. The
+            family calculation includes basic needs, the sole-parent supplement and capped shelter
+            costs.
+          </p>
         </details>
       </div>
-    </div>
-    <button class="next" type="button" data-next="2">Next: compare single-parent cases →</button>
-  </section>
-  <section id="profiles" class="guide-step" data-stage="2" aria-labelledby="profiles-title" hidden>
-    <div class="section-heading"><h2 id="profiles-title" tabindex="-1">2. Compare the caseloads</h2><p>One square represents 1% of an area's cases. Partial shading shows a fraction. Select a category to follow it.</p></div>
-    <div class="profile-controls"><div class="local-controls"><fieldset class="programme-choice"><legend>Programme</legend><label><input type="radio" name="profile-programme" value="ODSP" data-programme>ODSP</label><label><input type="radio" name="profile-programme" value="OW" data-programme>Ontario Works</label></fieldset><label>Quarter<select id="snapshot-quarter"></select></label><label>Break down by<select id="breakdown"><option value="family">Family type</option><option value="age">Applicant age</option><option value="size">Family size</option><option value="duration">Time on assistance</option></select></label></div><button id="clear-group" type="button">All cases</button></div>
-    <p id="profile-selection" class="small-note" aria-live="polite"></p>
-    <div id="profile-grid" class="profile-grid"></div><p id="profile-finding" class="finding" aria-live="polite"></p><p id="profile-limit" class="small-note"></p><p id="duration-overview" class="small-note"></p>
-    <details id="composition-details" class="research-detail"><summary>How does this compare across all 15 areas?</summary><p id="composition-scope" class="small-note"></p><p class="small-note">Darker green means a larger share of cases, on the same 0–100% scale. Select a cell to follow that area and category.</p><div id="composition-matrix" class="matrix-chart" tabindex="0" role="group" aria-label="Case composition across all 15 areas; scroll sideways on a narrow screen"></div></details>
-    <details id="area-comparison" class="research-detail"><summary>Compare case counts across the 15 areas</summary><figure class="comparison-panel"><figcaption id="comparison-title">Caseloads across the 15 areas</figcaption><div class="comparison-labels"><span>Metropolitan area</span><span id="measure-heading">Cases · from zero</span></div><div id="comparison"></div><p id="comparison-note" class="small-note"></p></figure></details>
-    <button class="next" type="button" data-next="3">Next: check the change →</button>
-  </section>
-  <section id="history-section" class="guide-step" data-stage="3" aria-labelledby="history-title" hidden>
-    <div class="section-heading"><h2 id="history-title" tabindex="-1">3. Check the change</h2><p id="history-scope"></p></div>
-    <div class="view-tabs" role="group" aria-label="Change view"><button type="button" data-change="history">Cases through time</button><button type="button" data-change="categories">Category changes</button><button type="button" data-change="population">Counts and population</button></div>
-    <div class="local-controls change-controls">
-      <fieldset class="programme-choice"><legend>Programme</legend><label><input type="radio" name="history-programme" value="ODSP" data-programme>ODSP</label><label><input type="radio" name="history-programme" value="OW" data-programme>Ontario Works</label></fieldset>
-      <div id="quarter-controls" class="date-fields"><label>Earlier quarter<select id="baseline"></select></label><label>Later quarter<select id="date"></select></label></div>
-      <div id="population-controls" class="date-fields" hidden><label>Earlier June<select id="population-start"></select></label><label>Later June<select id="population-end"></select></label></div>
-      <label id="history-measure">Show<select id="measure"></select></label>
-      <fieldset id="category-measure" class="programme-choice" hidden><legend>Compare changes in</legend><label><input type="radio" name="category-measure" value="cases" checked>Number of cases</label><label><input type="radio" name="category-measure" value="share">Share of cases</label></fieldset>
-    </div>
-    <div id="history-view"><div id="history" class="history"></div><div id="history-readout" class="finding" aria-live="polite"></div><p id="change-insight" class="small-note"></p><p class="small-note">Snapshots show net changes, not individual entries and exits. ↑ / ↓ mean increase / decrease, not better / worse.</p>
-      <button class="next" type="button" data-change="categories">Next: compare the categories →</button>
-    </div>
-    <div id="category-view" hidden>
-      <p id="change-reading" class="small-note"></p><div id="change-key" class="chart-key" role="group" aria-label="Area colours"></div>
-      <!-- Rscript analysis/run.R: category partitions and identical single/one-person counts. Rscript analysis/research.R: compare_areas(). -->
-      <div id="change-grid" class="category-chart" tabindex="0" role="group" aria-label="Category changes in the selected areas; scroll sideways on a narrow screen"></div>
-      <p class="small-note scroll-hint">Scroll sideways for the exact figures.</p>
-      <p id="change-total" class="small-note"></p><p id="change-duplicate" class="small-note"></p><p class="small-note">Each breakdown describes the same caseload. Do not add across breakdowns. Select a row to see its history.</p>
-      <button class="next" type="button" data-change="population">Next: check population →</button>
-    </div>
-    <div id="population-section" hidden>
-      <!-- Population is annual. Separate June controls keep quarterly history choices intact. -->
-      <p id="population-scope" class="small-note"></p><p class="small-note">Counts describe case volume; population ratios help compare differently sized areas. Both columns use the same date. Rank 1 is highest; spacing shows rank.</p>
-      <div id="rank-key" class="chart-key" aria-label="Area colours"></div>
-      <div id="rank-bridge" class="rank-bridge" tabindex="0" role="group" aria-label="Area rankings; scroll horizontally on a narrow screen"></div>
-      <p class="small-note scroll-hint">Scroll sideways to see both rankings.</p>
-      <p id="rank-reading" class="finding"></p>
-      <div class="table-wrap"><table id="population-readout"><caption id="population-caption"></caption><thead><tr><th scope="col">Area</th><th scope="col">Population change</th><th scope="col">Cases per 1,000</th><th scope="col">Ratio change</th></tr></thead><tbody id="population-rows"></tbody></table></div>
-      <p id="rank-finding" class="finding"></p><p class="small-note">Exploratory: June cases use July 1 population; assistance boundaries are unconfirmed. The denominator is all residents, not people eligible for assistance.</p>
-      <button class="next" type="button" data-next="4">Next: check the context →</button>
-    </div>
-  </section>
-  <section id="context" class="guide-step" data-stage="4" aria-labelledby="context-title" hidden>
-    <div class="section-heading"><h2 id="context-title" tabindex="-1">4. Check the context</h2><p>Choose a question for these areas. Each check states its own period and population.</p></div>
-    <div class="context-controls"><label class="inline-label">Check<select id="context-view"><option value="none">Choose a check</option><option value="income">Case composition and low income</option><option value="disability">Disability and ODSP</option><option value="employment">Ontario Works and unemployment</option><option value="spending">Provincial assistance spending</option></select></label>
-      <fieldset class="programme-choice" id="context-programme" hidden><legend>Programme</legend><label><input type="radio" name="context-programme" value="ODSP" data-programme>ODSP</label><label><input type="radio" name="context-programme" value="OW" data-programme>Ontario Works</label></fieldset>
-      <label id="income-category-label" class="inline-label" hidden>Case category<select id="income-category"></select></label>
-      <details id="context-year-label" hidden><summary>Change reference year</summary><label>Year<select id="context-year"></select></label></details>
-      <label id="employment-period-label" class="inline-label" hidden>Period<select id="employment-period"><option value="pandemic">2019–2021</option><option value="selection">Selected dates</option></select></label>
-    </div>
-    <h3 id="context-heading"></h3><p id="context-explanation" class="small-note"></p><div id="context-key" class="chart-key" role="group" aria-label="Chart legend" hidden></div><div id="context-chart" class="context-chart"></div><div id="context-finding" class="finding" aria-live="polite"></div><p id="context-limit" class="small-note"></p><p id="context-source" class="small-note"></p>
-    <div id="spending-context" hidden>
-      <label class="inline-label">Fiscal year<select id="spending-year"><option>2024-25</option><option>2025-26</option></select></label>
-      <div id="spending-totals" class="spending-totals"></div>
-      <div id="spending-finding" class="spending-change" aria-live="polite"></div>
-      <div id="spending-chart" class="spending-chart"></div><div id="spending-components" class="signal-summary spending-components"></div><p id="spending-next" class="small-note"></p><p id="spending-estimate" class="small-note"></p>
-      <details class="research-detail"><summary>Calculation and limits</summary><p class="small-note">Amounts are nominal accrual expenses, not a cash-payment record. Average cases use four provincial snapshots per fiscal year. The case-count component multiplies the change in cases by the mean of the two expense-per-case values. The other component multiplies the change in expense per case by the mean of the two case counts. These add to the expense change before rounding. OW includes First Nations estimates. Expenditure per average case is not a benefit payment. Original estimates can be revised; they are not final authorised spending. The Education accounts do not isolate the mapped schools on a comparable basis.</p></details>
-      <details id="spending-history-details" class="research-detail"><summary>Ten years of provincial spending</summary><div id="spending-history" class="spending-chart"></div><p id="spending-history-finding" class="small-note"></p></details>
-    </div>
-    <!-- Policy context is sourced, not an effect estimated from these series. -->
-    <details id="cerb-note" hidden><summary>Why might the measures move differently?</summary><p class="small-note">Federal income support is one explanation to investigate. The <a href="https://fao-on.org/en/report/fa2305-mccss/">FAO links lower provincial OW caseloads to pandemic support</a>; this chart does not estimate a local effect. Check applications, closures and reported federal income. <a href="https://www.canada.ca/en/employment-social-development/news/2020/04/canadians-can-now-apply-for-the-canada-emergency-response-benefit.html">CERB applications opened on 6 April 2020</a>.</p></details>
-    <button class="next" type="button" data-next="5">Next: decide what to ask →</button>
-  </section>
-  <section id="next-steps" class="guide-step" data-stage="5" aria-labelledby="next-title" hidden>
-    <div class="section-heading"><h2 id="next-title" tabindex="-1">5. Decide what to ask next</h2></div><p id="final-finding" class="finding"></p><p id="next-request"></p>
-    <div class="intro-actions"><button type="button" id="copy-link">Copy comparison link</button><button type="button" id="keep-exploring">Explore your own comparison</button></div><p id="copy-status" class="small-note" role="status"></p><input id="share-url" aria-label="Comparison link to copy" readonly hidden>
-    <details><summary>Investigating service demand</summary><p class="small-note">Compare referrals, waiting times and capacity before recommending changes to provision. Confirm the boundaries before quoting population ratios.</p></details>
-    <p id="school-request" class="small-note">For schools, request comparable pupils' home areas, referrals, waiting times and capacity before assessing provision.</p>
-  </section>
-  <details class="methods"><summary>Methods and limits</summary><div class="source-copy">
-    <p>Ontario Works (OW) and Ontario Disability Support Program (ODSP) cases describe a person or family unit receiving assistance. Counts measure scale; shares describe composition. Cases per 1,000 residents are not the percentage of people receiving support.</p>
-    <!-- Rscript analysis/site.R checks these fields and the source totals. -->
-    <p>Age refers to the primary applicant; family size counts people in a case. Duration is consecutive time on assistance at the snapshot. Separate breakdowns cannot identify, for example, older single parents. Snapshots do not show transfers or explain why cases ended.</p>
-    <p>The population table uses 2021 boundaries; the assistance boundary year is unspecified. Ranks average tied positions. Income comparisons sum four quarterly category counts and divide by four quarterly totals. These are not unique annual recipients. Survey disability covers people aged 15+ in private dwellings and is not a measure of ODSP eligibility. E flags mean use with caution.</p>
-    <!-- analysis/external.R selects the seasonally adjusted labour series and retains its standard errors. -->
-    <p>Unemployment rates are seasonally adjusted three-month moving averages. The source table includes their standard errors.</p>
-    <p><a id="course-source" href="https://github.com/mjmoon/sta313-project-datasets">Course school and assistance files</a> · <a id="boundary-source" href="https://geo.statcan.gc.ca/">2021 boundaries</a> · Statistics Canada: <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801">population</a>, <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110001801">low income</a>, <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310075001">disability</a>, <a href="https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410045901">unemployment</a>.</p>
-    <p>School counts group source IDs using the <a href="https://www.pdsbnet.ca/schools">official directory</a>. W. Ross Macdonald is one institution. Hospital-board schools are identified through the <a href="https://data.ontario.ca/dataset/school-board-and-school-authority-contact-information">Ministry authority registry</a>. Locations retain each school-year file's reported coordinates; these do not establish campus-move dates. These two groups do not cover every special education service. <a href="https://www.pdsbnet.ca/cms/One.aspx?pageId=650940&amp;portalId=338066">Demonstration-school catchments</a> and <a href="https://www.pdsbnet.ca/schools/admissions/school_for_the_deaf_admissions/catchment_area">deaf-school catchments</a> extend beyond host cities. The files do not link pupils to assistance cases.</p>
-  </div></details>
-  <details class="methods"><summary>Project question</summary><p class="small-note">Where are the selected specialised schools, and how do OW and ODSP caseloads vary across Ontario's covered metropolitan areas?</p></details>
-</main>
-<footer><p id="data-release" class="small-note"></p></footer>
-</div>
-<div id="panel-scrim" hidden></div>
-<aside id="context-panel" class="context-panel" role="dialog" aria-labelledby="panel-title" hidden>
-  <header><p class="eyebrow">School policy · Ontario</p><button type="button" id="close-context" aria-label="Close policy panel">Close ×</button><h2 id="panel-title" tabindex="-1">School attendance and ODSP household support</h2></header>
-  <p id="support-explanation">At a qualifying government-funded boarding school, a dependent child remains part of the family's ODSP benefit unit.</p>
-  <!-- Rscript analysis/research.R: household_rules(); the moving dot illustrates the rule, not a measured journey. -->
-  <div id="support-context">
-    <svg id="attendance-example" viewBox="0 0 360 170" role="img" aria-label="A dependent child stays in the ODSP benefit unit during qualifying boarding-school attendance">
-      <rect x="10" y="10" width="340" height="140" rx="10" fill="none" stroke="#78908c" stroke-dasharray="4 4"/>
-      <text x="180" y="34" text-anchor="middle">Family's ODSP benefit unit</text>
-      <path d="M40 98V76L65 55L90 76V98ZM240 98V62H310V98M253 73H262M280 73H289M253 84H262M280 84H289" fill="none" stroke="#3b5853" stroke-width="2"/>
-      <path d="M108 86H218" stroke="#78908c" stroke-dasharray="3 4"/>
-      <g id="pupil-token"><circle cx="112" cy="67" r="5" fill="#2166ac"/><path d="M103 85Q103 75 112 75Q121 75 121 85" fill="#2166ac"/></g>
-      <text x="65" y="120" text-anchor="middle">Home</text><text x="275" y="120" text-anchor="middle">Boarding school</text>
-      <text x="180" y="142" text-anchor="middle" class="policy-constant">Child remains included</text>
-    </svg>
-    <h3>A monthly example</h3><p id="support-assumptions" class="small-note"></p>
-    <div id="support-totals" class="support-totals" aria-live="polite"></div>
-    <p class="small-note">Qualifying attendance alone does not change this calculation. These are illustrative amounts, not observed payments.</p>
-    <details id="household-example" class="research-detail"><summary>Change the example and see the calculation</summary><div class="context-controls"><label>Children under 18<select id="support-children"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>Allowable monthly shelter cost ($)<input id="support-rent" type="number" min="0" step="10" value="1200"></label></div><div id="support-calculation" class="support-calculation"></div><p class="small-note">One eligible parent, no deductible income or additional allowances; July 2026 rules. The family calculation includes basic needs, the sole-parent supplement and capped shelter costs.</p></details>
-  </div>
-  <p id="support-limit" class="small-note">The case files do not identify pupils or school attendance. This rule does not show how many local cases include pupils at these schools.</p>
-  <details class="research-detail"><summary>Policy sources</summary><p id="support-source" class="small-note"></p></details>
-</aside>
-<div id="tooltip" role="tooltip" hidden></div>
-</body>
+      <p id="support-limit" class="small-note">
+        The case files do not identify pupils or school attendance. This rule does not show how many
+        local cases include pupils at these schools.
+      </p>
+      <details class="research-detail">
+        <summary>Policy sources</summary>
+        <p id="support-source" class="small-note"></p>
+      </details>
+    </aside>
+    <div id="tooltip" role="tooltip" hidden></div>
+  </body>
 </html>

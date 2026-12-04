@@ -8,7 +8,7 @@ Choose two places, compare their caseloads and follow a category through the his
 
 ## Run
 
-[Open the PR #2 preview](https://n33levo.github.io/STA313-LYNCS-project/preview/pr-2/) to review the changes in your browser. No local setup is needed. Site changes pushed to `nsarkar/reworks` refresh the preview; the main site stays at its usual address.
+[Open the PR #3 preview](https://n33levo.github.io/STA313-LYNCS-project/preview/pr-3/) to review the changes in your browser. No local setup is needed. Site changes pushed to `han/edit-narrative` refresh the preview; the main site stays at its usual address.
 
 From the repository folder, run:
 
@@ -25,6 +25,7 @@ To rebuild the data, run `analysis/run.R`, `analysis/site.R`, `analysis/research
 ## Views
 
 - **Schools:** map and directory for the selected areas. The latest location view automatically includes 17 separately dated hearing-support sites across seven boards. A side panel explains the school–household policy connection.
+- **Schools & cases:** ODSP or OW cases per 1,000 residents in all 15 areas beside the number of named specialised schools, using the June that ends the chosen school year. An area-level pairing; pupils are not linked to cases.
 - **Cases:** programme and quarter controls, paired proportion grids and optional comparisons across all 15 areas.
 - **Change:** quarterly histories, one chart of category changes and population rankings. Population uses separate June controls.
 - **Context:** income, disability, OW/unemployment and provincial spending, including a ten-year history.

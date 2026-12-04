@@ -14,7 +14,8 @@ const finance = Object.fromEntries(['rows', 'execution', 'caseloads', 'decomposi
   [key, records(research.finance[key + '_fields'], research.finance[key])]));
 const eState = {area:'555', compare:'543', programme:'ODSP', window:'decade',
   breakdown:'duration', key:'moa60', view:'cases', fiscal:'2024-25', context:'income', year:2023};
-const eColours = ['#2166ac', '#a34b2d'];
+// Area colours come from areas.js so each CMA matches the main page.
+const eColour = area => areaHue(area);
 const fmt = d3.format(',');
 const one = d3.format('.1f');
 const sign = d3.format('+.1f');
@@ -71,7 +72,7 @@ function renderCases() {
   byId('e-cards').replaceChildren();
   for (const [i, area] of eSelected().entries()) {
     const row = rows.find(d => d.area === area);
-    const card = text('article', '', 'evidence-card'); card.style.setProperty('--area-colour', eColours[i]);
+    const card = text('article', '', 'evidence-card'); card.style.setProperty('--area-colour', eColour(area));
     card.append(text('h3', areaName(area)));
     if (!row) {
       card.append(text('p','This place has school records but no matching assistance area in the course files. Open School and family to inspect its schools.'));
@@ -117,7 +118,7 @@ function renderCases() {
   axis(svg, x, y, width, height, d3.utcFormat('%Y'), eState.key === 'all' ? d3.format('~s') : d => d + '%');
   svg.append('text').attr('x', 65).attr('y', 18).text(eState.key === 'all' ? 'Number of cases' : 'Share of the programme caseload (%)');
   for (const [i, area] of eSelected().entries()) {
-    svg.append('path').datum(series.filter(d => d.area === area)).attr('class', 'trace').attr('stroke', eColours[i])
+    svg.append('path').datum(series.filter(d => d.area === area)).attr('class', 'trace').attr('stroke', eColour(area))
       .attr('stroke-dasharray', i ? '6 3' : null).attr('d', d3.line().x(d => x(new Date(d.date))).y(d => y(historyValue(d))));
   }
   renderMatrix(rows); renderOther();
@@ -164,7 +165,7 @@ function renderFamily() {
     const schools = window.DATA.schools.filter(d => d.year === '2024-2025' &&
       (area === 'outside' ? d.status === 'Outside assistance coverage' : d.area === area));
     const names = [...new Set(schools.map(d => window.GUIDE.schools[d.id]))];
-    const card = text('article', '', 'evidence-card'); card.style.setProperty('--area-colour', eColours[i]);
+    const card = text('article', '', 'evidence-card'); card.style.setProperty('--area-colour', eColour(area));
     card.append(text('h3', areaName(area)), text('p', names.length ? names.join('; ') : 'No selected schools listed in the 2024–2025 course file.'));
     card.append(text('p', 'Pupils may live outside the host area. School totals do not identify families receiving assistance.', 'small-note'));
     byId('e-school-summary').append(card);
@@ -254,7 +255,7 @@ function renderContextChecks() {
   svg.append('text').attr('x',65).attr('y',18).text('Selected category: cases per 1,000 residents');
   svg.append('text').attr('x',width/2).attr('y',height-4).attr('text-anchor','middle').style('font-size',width<500?'10px':'13px').text(xlabel);
   for(const row of values) {
-    const index=eSelected().indexOf(row.area),colour=index>=0?eColours[index]:'#969c9e';
+    const index=eSelected().indexOf(row.area),colour=index>=0?eColour(row.area):'#969c9e';
     const group=svg.append('g');
     group.append('title').text(`${areaName(row.area)}: ${one(row.x)}%; ${one(row.rate)} cases per 1,000`);
     if(eState.context==='disability')group.append('line').attr('x1',x(row.source.lower)).attr('x2',x(row.source.upper))

@@ -11,16 +11,16 @@
   const entries = [];
   let active = null, placeholder = null, opener = null;
   const registry = [
-    {id: 'map', move: '.explorer', title: 'Specialised school locations', captions: []},
+    {id: 'map', move: '.explorer', title: 'Specialised school locations', captions: [], tools: false},
     {id: 'comparison', title: 'Caseloads across the 15 areas', intro: ['.comparison-labels'], captions: ['#comparison-note']},
     {id: 'profile-grid', title: 'Caseload composition', intro: ['#profiles .section-heading > p'], captions: ['#profile-finding', '#profile-limit']},
     {id: 'history', title: 'Cases through time', captions: ['#history-readout', '#change-insight']},
     {id: 'change-grid', title: 'Category changes', intro: ['#change-reading', '#change-key'], captions: ['#change-total', '#change-duplicate', '#category-view > p:last-of-type']},
     {id: 'rank-bridge', title: 'Counts and population rankings', intro: ['#rank-key'], captions: ['#rank-reading', '#rank-finding']},
-    {id: 'context-chart', title: 'Context comparison', intro: ['#context-explanation', '#context-key'], captions: ['#context-finding', '#context-limit', '#context-source']},
-    {id: 'spending-chart', move: '#spending-context', title: 'Provincial assistance spending', captions: ['#context-limit', '#context-source']},
+    {id: 'context-chart', title: 'Context comparison', intro: ['#context-explanation', '#context-key'], captions: ['#context-finding', '#context-limit', '#context-source'], replay: false},
+    {id: 'spending-chart', move: '#spending-context', title: 'Provincial assistance spending', captions: ['#context-limit', '#context-source'], replay: false},
     {id: 'composition-matrix', title: 'Case composition across all 15 areas', captions: ['#composition-scope']},
-    {id: 'spending-history', title: 'Ten years of provincial spending', captions: ['#spending-history-finding']}
+    {id: 'spending-history', title: 'Ten years of provincial spending', captions: ['#spending-history-finding'], tools: false}
   ];
   function clone(source) {
     const copy = source.cloneNode(true);
@@ -108,7 +108,11 @@
     expand.textContent = 'Expand'; expand.setAttribute('aria-label', 'Enlarge ' + entry.title.toLowerCase());
     const replay = document.createElement('button'); replay.type = 'button'; replay.dataset.replay = '';
     replay.textContent = 'Replay'; replay.setAttribute('aria-label', 'Replay animation once');
-    tools.append(replay, expand); shell.prepend(tools);
+    // The map has no animation to replay and is already full width, so it keeps no toolbar.
+    // Context charts drop Replay; the ten-year chart sits inside the spending block, whose
+    // own Expand already enlarges it, so it keeps no second toolbar.
+    tools.append(...(entry.replay === false ? [] : [replay]), expand);
+    if (entry.tools !== false) shell.prepend(tools);
     if (entry.id === 'history') {
       const controls = document.createElement('div'); controls.className = 'time-player'; controls.hidden = true;
       controls.innerHTML = '<button type="button">Replay</button>' +
@@ -139,7 +143,8 @@
     openTable(table);
   });
   function refresh() {
-    entries.forEach(entry => { entry.tools.hidden = !entry.host.children.length; });
+    // A hidden chart can keep stale content from another view; its toolbar hides with it.
+    entries.forEach(entry => { entry.tools.hidden = !entry.host.children.length || !entry.content.getClientRects().length; });
     document.querySelectorAll('main table').forEach(table => {
       if (table.previousElementSibling?.classList.contains('expand-table')) return;
       const button = document.createElement('button'); button.type = 'button'; button.className = 'expand-table';

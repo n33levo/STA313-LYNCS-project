@@ -2,7 +2,7 @@ name: Publish webpage
 on:
   workflow_dispatch:
   push:
-    branches: [main, nsarkar/reworks]
+    branches: [main, nsarkar/reworks, han/edit-narrative]
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
@@ -19,40 +19,30 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}${{ steps.preview.outputs.enabled == 'true' && 'preview/pr-2/' || '' }}
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # Keep the published main site and the review copy in one Pages deployment.
-      - name: Read PR 2
-        id: preview
+      # Publish main at the root and open PRs from this repository under /preview/pr-N/.
+      - name: Read open previews
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          preview_commit=$(gh api repos/${{ github.repository }}/pulls/2 --jq 'select(.state == "open") | .head.sha')
-          if [ -n "$preview_commit" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "ref=$preview_commit" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+            --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | [.number, .head.sha] | @tsv' \
+            > "$RUNNER_TEMP/previews.tsv"
       - name: Check out main site
         uses: actions/checkout@v6
         with:
           ref: main
           path: main-site
-      - name: Check out review site
-        if: steps.preview.outputs.enabled == 'true'
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ steps.preview.outputs.ref }}
-          path: review-site
       - name: Prepare pages
         run: |
           mkdir -p public
           cp -a main-site/site/. public/
-          if [ "${{ steps.preview.outputs.enabled }}" = "true" ]; then
-            mkdir -p public/preview/pr-2
-            cp -a review-site/site/. public/preview/pr-2/
-          fi
+          while IFS=$'\t' read -r number commit; do
+            git -C main-site fetch --depth=1 origin "$commit"
+            mkdir -p "public/preview/pr-$number"
+            git -C main-site archive FETCH_HEAD site | tar -x --strip-components=1 -C "public/preview/pr-$number"
+          done < "$RUNNER_TEMP/previews.tsv"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
