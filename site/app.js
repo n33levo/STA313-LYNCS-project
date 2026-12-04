@@ -8,9 +8,7 @@ const number = d3.format(',');
 const percent = d3.format('.1f');
 const month = d3.utcFormat('%B %Y');
 const dateOf = value => new Date(value + 'T00:00:00Z');
-const blue = '#2166ac';
-const rust = '#a34b2d';
-// Category hues stay separate from the blue/rust area colours. Labels carry the values.
+// Area colours live in areas.js. Category hues are a separate set; labels carry the values.
 const palette = ['#18734a', '#713f97', '#555555', '#a52a70'];
 const names = new Map(data.cases.map(d => [d.area, d.name]));
 const areas = [...names].sort((a, b) => a[1].localeCompare(b[1]));
@@ -20,7 +18,7 @@ const populationYears = [...new Set(context.population.map(d => String(d.year)))
 const defaults = {year: '2024-2025', programme: 'ODSP', date: '2025-06-30', baseline: '2015-06-30',
   area: '555', compare: '543', code: 'all', stage: 'all', full: false,
   measure: 'cases', breakdown: 'family', group: 'all', historyScale: 'level',
-  contextView: 'none', contextYear: 2022, step: 1, mode: 'guide',
+  contextView: 'income', contextYear: 2023, step: 1, mode: 'guide',
   changeView: 'history', employmentPeriod: 'pandemic',
   spendingYear: '2024-25', supportChildren: '1', supportRent: '1200',
   populationStart: '', populationEnd: '', categoryMeasure: 'cases'};
@@ -48,7 +46,7 @@ function shortName(id) {
     .replace('Ottawa-Gatineau (Ontario)', 'Ottawa-Gatineau (Ont.)');
 }
 function chosenAreas() { return [...new Set([state.area, state.compare].filter(Boolean))]; }
-function areaColour(id) { return id === state.area ? blue : id === state.compare ? rust : '#b4b9b8'; }
+function areaColour(id) { return chosenAreas().includes(id) ? areaHue(id) : '#b4b9b8'; }
 // Direction describes a numerical change, not whether an outcome is good or bad.
 const revealedSignals = new Set();
 const revealSignals = new IntersectionObserver(entries => {
@@ -182,7 +180,7 @@ function optionList(id, rows) {
 }
 // Rscript analysis/site.R exports the fixed examples and checks the live formulas.
 const guide = window.GUIDE;
-const stageIds = ['explore', 'profiles', 'history-section', 'context', 'next-steps'];
+const stageIds = ['explore', 'link', 'profiles', 'history-section', 'context', 'next-steps'];
 function schoolName(row) { return row.institution || guide.schools[row.id] || row.name; }
 function schoolNames(rows) { return [...new Set(rows.map(schoolName))].sort(); }
 function schoolCount(rows) { return schoolNames(rows).length; }
@@ -195,7 +193,7 @@ function schoolLocation(row) {
 function openSchoolLocation(place) {
   choose(place.area || 'outside', true);
   const names = schoolNames(place.records);
-  const entries = [...$('school-rows').querySelectorAll('.school-entry')]
+  const entries = [...($('school-rows')?.querySelectorAll('.school-entry') ?? [])]
     .filter(el => names.includes(el.dataset.school));
   entries.forEach(el => { el.open = true; });
   entries[0]?.querySelector('summary').focus();
@@ -246,7 +244,7 @@ function restoreSelection() {
     code: ['all', 'provincial', 'hospital', 'Deaf', 'Blind', 'Deaf/Blind', 'Demonstration'], stage: ['all', 'Elementary', 'Secondary'],
     breakdown: ['family', 'age', 'size', 'duration'], measure: ['cases', 'share'],
     historyScale: ['level', 'index'], contextView: ['none', 'income', 'disability', 'employment', 'support', 'spending'],
-    mode: ['guide', 'explore'], step: ['1', '2', '3', '4', '5'], changeView: ['history', 'categories', 'population'],
+    mode: ['guide', 'explore'], step: ['1', '2', '3', '4', '5', '6'], changeView: ['history', 'categories', 'population'],
     categoryMeasure: ['cases', 'share'],
     full: ['true', 'false'], employmentPeriod: ['pandemic', 'selection'],
     populationStart: ['', ...populationYears], populationEnd: ['', ...populationYears],
@@ -282,9 +280,11 @@ function restoreSelection() {
   const legacySupport = state.contextView === 'support';
   const legacy = stageIds.indexOf(location.hash.slice(1));
   if (!params.has('step') && legacy >= 0) state.step = legacy + 1;
-  if (!params.has('step') && location.hash === '#population-section') { state.step = 3; state.changeView = 'population'; }
+  if (!params.has('step') && location.hash === '#population-section') { state.step = 4; state.changeView = 'population'; }
   // Older links opened this explanation as step 4; it now sits beside the school map.
-  if (legacySupport) { state.contextView = 'none'; state.step = 1; }
+  if (legacySupport) { state.contextView = defaults.contextView; state.step = 1; }
+  // Older links could save 'no check chosen'; the context step now always opens on a default.
+  if (state.contextView === 'none') state.contextView = defaults.contextView;
   $('restore-note').hidden = !invalid;
   $('restore-note').textContent = invalid ? 'Some saved settings were unavailable. The selection above shows the values used instead.' : '';
 }
@@ -297,21 +297,29 @@ function selectionURL() {
   return url;
 }
 function syncURL() { history.replaceState(null, '', selectionURL()); }
+// The income check needs a case category: default to single parents where the breakdown has
+// them, else the first category. Applied on entering the context step, not on every render,
+// so earlier steps keep "all cases" until the reader gets here.
+function contextDefaults() {
+  if (state.contextView === 'income' && !categories().some(d => d[0] === state.group)) {
+    state.group = categories().some(d => d[0] === 'ftsp') ? 'ftsp' : categories()[0][0];
+  }
+}
 function showStep(step, focus = true) {
   state.step = step;
+  if (step === 5) contextDefaults();
   render();
   if (focus) $(stageIds[step - 1]).querySelector('h2').focus();
 }
 function explore() {
   state.mode = 'explore';
-  $('selection-controls').open = true;
   render();
   $('guide-nav').scrollIntoView({block: 'start'});
+  $('area').focus({preventScroll: true});
 }
 function resetExample() {
   Object.assign(state, defaults); mapView = null;
-  for (const id of ['selection-controls', 'school-details', 'context-year-label']) $(id).open = false;
-  $('school-rows').querySelectorAll('details').forEach(el => { el.open = false; });
+  $('school-rows')?.querySelectorAll('details').forEach(el => { el.open = false; });
   showStep(1);
 }
 function syncControls() {
@@ -342,7 +350,7 @@ function syncControls() {
   $('population-end').value = end;
   $('context-programme').hidden = !['income', 'spending'].includes(state.contextView);
   $('income-category-label').hidden = state.contextView !== 'income';
-  optionList('income-category', [['all', 'Choose a category'], ...categories()]);
+  optionList('income-category', [...(state.group === 'all' ? [['all', 'Choose a category']] : []), ...categories()]);
   $('income-category').value = state.group;
   if (['income', 'disability'].includes(state.contextView)) {
     const rows = state.contextView === 'income' ? context.income : context.disability;
@@ -378,7 +386,7 @@ function syncControls() {
     }
     if (value) { value.hidden = !single; value.textContent = single ? options[0].textContent : ''; }
   });
-  document.querySelector('[data-next="2"]').textContent = 'Next: compare the caseloads →';
+  document.querySelector('[data-next="2"]').textContent = 'Next: set schools beside assistance cases →';
 }
 optionList('year', data.years.slice().reverse().map(y => [y, y.replace('-', '–')]));
 optionList('date', dates.slice().reverse().map(d => [d, month(dateOf(d))]));
@@ -387,7 +395,11 @@ optionList('population-end', populationYears.slice().reverse().map(y => [y, y]))
 optionList('area', [...areas, ['outside', 'Belleville · school data only']]);
 optionList('compare', [['', 'No comparison'], ...areas]);
 restoreSelection();
-if (state.mode === 'explore') $('selection-controls').open = true;
+if (state.mode === 'guide' && state.step === 5) contextDefaults();
+// Shrink the sticky area bar while the map is in view, so the map gets the vertical space.
+new IntersectionObserver(([entry]) => {
+  document.querySelector('.selection-bar').classList.toggle('compact', entry.isIntersecting);
+}, {rootMargin: '-120px 0px -30% 0px'}).observe($('map'));
 for (const id of ['year', 'area', 'compare', 'code', 'stage', 'breakdown']) {
   $(id).addEventListener('change', event => {
     if (id === 'area') { choose(event.target.value); return; }
@@ -424,7 +436,7 @@ document.querySelectorAll('[name="category-measure"]').forEach(input => input.ad
 }));
 $('context-view').addEventListener('change', event => {
   state.contextView = event.target.value;
-  if (state.contextView === 'income') state.contextYear = 2023;
+  if (state.contextView === 'income') { state.contextYear = 2023; contextDefaults(); }
   if (state.contextView === 'disability') state.contextYear = 2022;
   render();
 });
@@ -441,7 +453,7 @@ $('area-comparison').addEventListener('toggle', () => {
 });
 document.querySelectorAll('[data-step]').forEach(el => el.addEventListener('click', () => showStep(+el.dataset.step)));
 document.querySelectorAll('[data-next]').forEach(el => el.addEventListener('click', () => {
-  if (+el.dataset.next === 2 && state.breakdown === 'family' && state.group === 'all') state.group = 'ftsp';
+  if (+el.dataset.next === 3 && state.breakdown === 'family' && state.group === 'all') state.group = 'ftsp';
   showStep(+el.dataset.next);
 }));
 document.querySelectorAll('[data-change]').forEach(el => el.addEventListener('click', () => {
@@ -456,12 +468,11 @@ $('copy-link').addEventListener('click', async () => {
     $('copy-status').textContent = 'Copy this link to reopen the same comparison.';
   }
 });
-$('extent').addEventListener('click', () => { state.full = !state.full; mapView = null; render(); });
 $('map-in').addEventListener('click', () => schoolMap.zoomIn());
 $('map-out').addEventListener('click', () => schoolMap.zoomOut());
 function resetMap() {
   schoolMap.stop();
-  schoolMap.closePopup();
+  closeSchoolPanel(false);
   state.full = false;
   mapView = null;
   renderMap();
@@ -470,7 +481,7 @@ function resetMap() {
 $('map-reset').addEventListener('click', resetMap);
 $('map').addEventListener('keydown', event => {
   if (event.key === 'Home') { event.preventDefault(); resetMap(); }
-  if (event.key === 'Escape') { event.preventDefault(); schoolMap.closePopup(); }
+  if (event.key === 'Escape') { event.preventDefault(); closeSchoolPanel(); }
 });
 $('course-source').href = data.sources.course;
 $('boundary-source').href = data.sources.boundaries;
@@ -501,42 +512,126 @@ function refreshAreaLabels() {
     if (permanent) layer.getTooltip().setLatLng(layer.labelPosition);
   });
 }
+// Markers closer than this on screen merge into one numbered cluster marker.
+const clusterPixels = 26;
 function nearbySchools(place) {
   const point = schoolMap.latLngToLayerPoint([place.lat, place.lon]);
-  return schoolMarkers.filter(marker => point.distanceTo(schoolMap.latLngToLayerPoint(marker.getLatLng())) < 20)
+  return schoolMarkers.filter(marker => point.distanceTo(schoolMap.latLngToLayerPoint(marker.getLatLng())) < clusterPixels)
     .map(marker => marker.school);
 }
-function schoolPopup(place) {
-  const nearby = nearbySchools(place), records = nearby.flatMap(d => d.records);
+function schoolDetails(place, nearby) {
+  const records = nearby.flatMap(d => d.records);
   const box = document.createElement('div');
   box.className = 'school-popup';
-  const heading = document.createElement('p');
-  heading.className = 'school-popup-city';
-  heading.textContent = new Set(records.map(d => d.city)).size > 1 ? 'Nearby school locations' : place.city;
-  box.append(heading);
   if (records.some(d => !d.area)) {
     const coverage = document.createElement('p'); coverage.textContent = 'Outside the caseload files’ coverage.';
     box.append(coverage);
   }
+  // Each school's details sit in the side panel (the separate school list is hidden).
   for (const name of schoolNames(records)) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.textContent = name;
-    button.addEventListener('click', () => {
-      const rows = records.filter(row => schoolName(row) === name);
-      schoolMap.closePopup(); openSchoolLocation({...rows[0], records: rows});
-    });
-    box.append(button);
-  }
-  if (nearby.length > 1) {
-    const button = document.createElement('button');
-    button.type = 'button'; button.className = 'zoom-schools'; button.textContent = 'Zoom to schools';
-    button.addEventListener('click', () => {
-      schoolMap.closePopup();
-      schoolMap.fitBounds(nearby.map(d => [d.lat, d.lon]), {padding: [65, 65], maxZoom: 17});
-    });
-    box.append(button);
+    const entries = records.filter(row => schoolName(row) === name);
+    // One card per school: type badge, name, description, entries and source notes.
+    const school = document.createElement('article'); school.className = 'popup-school';
+    school.style.setProperty('--area-colour', entries[0].area ? areaHue(entries[0].area) : 'var(--line)');
+    const badge = document.createElement('span'); badge.className = 'school-badge ' + entries[0].kind;
+    badge.textContent = {hospital: 'Hospital-board school', programme: 'Board programme site'}[entries[0].kind] ||
+      'Provincial / demonstration';
+    const title = document.createElement('strong'); title.textContent = name;
+    const meta = document.createElement('p'); meta.className = 'record-note'; meta.textContent = schoolMeta(entries);
+    const list = document.createElement('ul'); list.className = 'popup-entries';
+    for (const row of entries) {
+      const item = document.createElement('li');
+      item.textContent = [row.stage, row.code].filter(Boolean).join(' · ');
+      const id = document.createElement('span'); id.className = 'record-note'; id.textContent = 'School ' + row.id;
+      if (row.name !== name) item.prepend(row.name + ' — ');
+      item.append(id); list.append(item);
+    }
+    // Only programme sites and external listings carry a period note; ordinary entries need none.
+    const periodText = entries[0].kind === 'programme' ? entries[0].programme_period :
+      entries.some(d => d.external) ? 'External records (2023); operating status 2024–25' : '';
+    const period = document.createElement('p'); period.className = 'record-note'; period.textContent = periodText;
+    school.append(badge, title, meta, list, ...(periodText ? [period] : []), ...schoolNotes(entries));
+    box.append(school);
   }
   return box;
+}
+// Google Maps–style side panel: school details open over the left of the map.
+let panelMarker = null;
+// Width the panel covers on the left; 0 when hidden or shown as a bottom sheet on phones.
+function panelWidth() {
+  const panel = $('school-panel');
+  return panel.hidden || panel.offsetWidth > $('map').offsetWidth * .9 ? 0 : panel.offsetWidth;
+}
+function openSchoolPanel(marker, nearby = nearbySchools(marker.school)) {
+  const place = marker.school, records = nearby.flatMap(d => d.records);
+  panelMarker?.getElement()?.classList.remove('selected');
+  panelMarker = marker; marker.getElement()?.classList.add('selected');
+  $('school-panel-title').textContent = new Set(records.map(d => d.city)).size > 1 ? 'Nearby school locations' : place.city;
+  $('school-panel-count').textContent = schoolLabel(records.filter(d => d.kind !== 'programme')) +
+    (records.some(d => d.kind === 'programme') ? ' + ' + programmeLabel(records.filter(d => d.kind === 'programme')) : '');
+  $('school-panel-body').replaceChildren(schoolDetails(place, nearby));
+  // Jump to step 2 with this school's area selected, to see its ODSP rate beside the others.
+  const area = records.find(d => d.area && names.has(d.area))?.area;
+  if (area) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'compare-odsp';
+    button.textContent = 'Compare CMA ODSP →';
+    button.setAttribute('aria-label', 'Compare ODSP cases per 1,000 residents across areas, starting with ' + areaName(area));
+    button.addEventListener('click', () => {
+      if (area === state.compare) state.compare = state.area === 'outside' ? '' : state.area;
+      state.area = area; state.full = false; mapView = null;
+      state.programme = 'ODSP';
+      if (!categories().some(d => d[0] === state.group)) state.group = 'all';
+      showStep(2);
+    });
+    $('school-panel-body').append(button);
+  }
+  $('school-panel').hidden = false; $('school-panel').scrollTop = 0;
+  // Keep the chosen marker visible to the right of the panel.
+  const x = schoolMap.latLngToContainerPoint(marker.getLatLng()).x, edge = panelWidth() + 50;
+  if (x < edge) schoolMap.panBy([x - edge, 0]);
+  $('school-panel-title').focus({preventScroll: true});
+}
+function closeSchoolPanel(returnFocus = true) {
+  if ($('school-panel').hidden) return;
+  $('school-panel').hidden = true;
+  const el = panelMarker?.getElement(); el?.classList.remove('selected');
+  if (returnFocus) el?.focus({preventScroll: true});
+  panelMarker = null;
+}
+$('school-panel-close').addEventListener('click', () => closeSchoolPanel());
+$('school-panel').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeSchoolPanel(); }
+});
+// Merge markers that overlap at the current zoom into one marker numbered with the total
+// schools it holds. Zooming in splits them; clicking a cluster opens the panel for all of them.
+function clusterSchools() {
+  if (!schoolMap) return;
+  schoolLayer.clearLayers();
+  const points = schoolMarkers.map(marker => ({marker, point: schoolMap.latLngToLayerPoint(marker.getLatLng())}));
+  const used = new Set();
+  for (const seed of points) {
+    if (used.has(seed)) continue;
+    const group = points.filter(other => !used.has(other) && seed.point.distanceTo(other.point) < clusterPixels);
+    group.forEach(other => used.add(other));
+    if (group.length === 1) { seed.marker.addTo(schoolLayer); continue; }
+    const places = group.map(g => g.marker.school), records = places.flatMap(d => d.records);
+    const bounds = L.latLngBounds(places.map(d => [d.lat, d.lon]));
+    const count = schoolCount(records), cities = [...new Set(records.map(d => d.city))];
+    const icon = L.divIcon({className: 'school-marker cluster', iconSize: [30, 30], iconAnchor: [15, 15],
+      html: '<span class="school-pin cluster-pin">' + count + '</span>'});
+    const cluster = L.marker(bounds.getCenter(), {icon, autoPanOnFocus: false});
+    cluster.school = {...places[0], lat: bounds.getCenter().lat, lon: bounds.getCenter().lng};
+    const label = document.createElement('span');
+    label.textContent = count + ' schools · ' + cities.join(', ');
+    cluster.bindTooltip(label, {direction: 'top', offset: [0, -14], className: 'school-name'});
+    cluster.on('add', () => cluster.getElement().setAttribute('aria-label',
+      count + ' schools near ' + cities.join(', ') + '. Open school details.'));
+    cluster.on('click', () => openSchoolPanel(cluster, places));
+    cluster.addTo(schoolLayer);
+  }
+  if (panelMarker && schoolLayer.hasLayer(panelMarker)) panelMarker.getElement()?.classList.add('selected');
+  refreshSchoolLabels();
 }
 function refreshSchoolLabels() {
   if (!schoolMap) return;
@@ -555,6 +650,43 @@ function refreshSchoolLabels() {
       permanent: false, className: 'school-name'});
   }
 }
+// Display-only geometry. The exported boundaries hold ~460k points (the outline alone has
+// ~37k four-point islands), and Leaflet reprojects every point on each zoom step, which
+// made zooming lag. School-to-area assignment uses the full polygons in R, not these.
+function simplifyRing(ring, tolerance) {
+  const n = ring.length;
+  if (n <= 4) return ring;
+  const keep = new Uint8Array(n), stack = [[0, n - 1]], t2 = tolerance * tolerance;
+  keep[0] = keep[n - 1] = 1;
+  while (stack.length) {
+    const [a, b] = stack.pop(), [ax, ay] = ring[a], [bx, by] = ring[b];
+    const dx = bx - ax, dy = by - ay, length = dx * dx + dy * dy;
+    let worst = -1, worstDistance = t2;
+    for (let i = a + 1; i < b; i++) {
+      const [px, py] = ring[i];
+      const t = length ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / length)) : 0;
+      const ex = ax + t * dx - px, ey = ay + t * dy - py, distance = ex * ex + ey * ey;
+      if (distance > worstDistance) { worstDistance = distance; worst = i; }
+    }
+    if (worst >= 0) { keep[worst] = 1; stack.push([a, worst], [worst, b]); }
+  }
+  const out = ring.filter((_, i) => keep[i]);
+  return out.length >= 4 ? out : ring;
+}
+function ringSpan(ring) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return Math.max(x1 - x0, y1 - y0);
+}
+function displayGeometry(collection, tolerance, minSpan = 0) {
+  const polygon = rings => rings.map(ring => simplifyRing(ring, tolerance));
+  return {...collection, features: collection.features.map(feature => {
+    const {type, coordinates} = feature.geometry;
+    const parts = type === 'Polygon' ? [coordinates] : coordinates;
+    const kept = parts.filter(rings => ringSpan(rings[0]) >= minSpan).map(polygon);
+    return {...feature, geometry: {type: 'MultiPolygon', coordinates: kept.length ? kept : parts.map(polygon)}};
+  })};
+}
 function initMap() {
   const host = $('map');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -567,12 +699,13 @@ function initMap() {
   schoolMap.getPane('areaLabelPane').style.zIndex = 450;
   schoolMap.getPane('areaLabelPane').style.pointerEvents = 'none';
   // Use the local Ontario outline, without roads or external background tiles.
-  L.geoJSON(geography.outline, {interactive: false, style: {
+  // Islands under ~500 m across are dropped from the backdrop; boundaries keep ~20 m detail.
+  L.geoJSON(displayGeometry(geography.outline, .001, .005), {interactive: false, style: {
     color: '#b7c0c2', weight: .8, fillColor: '#fafaf7', fillOpacity: 1}, pane: 'tilePane'}).addTo(schoolMap);
   schoolMap.attributionControl.addAttribution('Boundaries: <a href="' + data.sources.boundaries + '">Statistics Canada</a>');
   schoolMap.attributionControl.addAttribution('<a href="' + schoolSupport.ccjl_location_source + '">CCJL point: Esri Canada / Ontario</a>');
   // Rscript analysis/site.R and analysis/schools.R verify the original coordinates in each group.
-  areaLayer = L.geoJSON(geography.areas, {style: areaStyle, smoothFactor: .3,
+  areaLayer = L.geoJSON(displayGeometry(geography.areas, .0002), {style: areaStyle, smoothFactor: .5,
     onEachFeature: (feature, layer) => {
       const id = feature.properties.CMAUID;
       // Centre the name across all polygon parts, rather than the first part alone.
@@ -588,12 +721,17 @@ function initMap() {
       });
     }}).addTo(schoolMap);
   schoolLayer = L.layerGroup().addTo(schoolMap);
-  schoolMap.on('moveend zoomend', () => {
+  // moveend also fires after every zoom, so listening to zoomend too ran this twice.
+  // Labels depend on zoom only, so a plain pan skips the rebuild.
+  let labelledZoom = null;
+  schoolMap.on('moveend', () => {
     mapView = {centre: schoolMap.getCenter(), zoom: schoolMap.getZoom()};
     $('map-in').disabled = schoolMap.getZoom() >= schoolMap.getMaxZoom();
     $('map-out').disabled = schoolMap.getZoom() <= schoolMap.getMinZoom();
+    if (schoolMap.getZoom() === labelledZoom) return;
+    labelledZoom = schoolMap.getZoom();
     refreshAreaLabels();
-    refreshSchoolLabels();
+    clusterSchools();
   });
 }
 function renderMap() {
@@ -606,6 +744,7 @@ function renderMap() {
     layer.getElement()?.setAttribute('aria-pressed', id === state.area ? 'true' : 'false');
     if (chosenAreas().includes(id)) layer.bringToFront();
   });
+  closeSchoolPanel(false);
   schoolLayer.clearLayers(); schoolMarkers = [];
   // School markers and the detail list follow the same selected areas and filters.
   const rows = shownSchools();
@@ -620,9 +759,9 @@ function renderMap() {
         (count > 1 ? count : '') + '</span>'});
     const marker = L.marker([place.lat, place.lon], {icon, autoPanOnFocus: false});
     marker.school = place;
-    marker.bindPopup(() => schoolPopup(place), {maxWidth: 270, minWidth: 165});
+    marker.on('click', () => openSchoolPanel(marker));
     marker.on('add', () => { marker.getElement().__data__ = place; });
-    marker.addTo(schoolLayer); schoolMarkers.push(marker);
+    schoolMarkers.push(marker);
   }
   if (fit) {
     if (state.full) schoolMap.fitBounds([[41.6, -95.2], [56.9, -74.3]], {animate: false, padding: [20, 25]});
@@ -635,15 +774,22 @@ function renderMap() {
     }
   }
   refreshAreaLabels();
-  refreshSchoolLabels();
-  $('extent').textContent = state.full ? 'Show selected areas' : 'Show all Ontario';
+  clusterSchools();
+  // Legend: the selected outlines in their area colours (comparison dashed), as drawn.
+  $('map-key-areas').replaceChildren(...chosenAreas().filter(id => names.has(id)).map(id => {
+    const item = document.createElement('span'), line = document.createElement('i');
+    line.className = 'key-line'; line.style.borderColor = areaColour(id);
+    if (id === state.compare) line.style.borderTopStyle = 'dashed';
+    item.append(line, areaName(id));
+    return item;
+  }));
   const programmes = rows.filter(d => d.kind === 'programme');
   const institutions = rows.filter(d => d.kind !== 'programme');
   $('coverage').textContent = state.year.replace('-', '–') + ': ' + (institutions.length ? schoolLabel(institutions) : 'no listed institutions') +
     (programmes.length ? ' + ' + programmeLabel(programmes) + ' (programme dates in listings)' : '') +
-    '. Partial directory; numbered markers count schools sharing a location.';
+    '. Partial directory; numbers show how many schools a marker holds. Zoom in to separate nearby schools.';
   const unplaced = rows.filter(d => d.location === null);
-  if (unplaced.length) $('coverage').textContent += ' Coordinates are missing for ' + schoolLabel(unplaced) + '; see the school list.';
+  if (unplaced.length) $('coverage').textContent += ' Coordinates are missing for ' + schoolLabel(unplaced) + ', so they are not mapped.';
 }
 
 // Rscript analysis/site.R: comparison() checks counts and shares against the course files.
@@ -660,6 +806,7 @@ function renderComparison() {
     button.setAttribute('aria-label', areaName(row.area) + ', ' + groupName() + ', ' + number(selectedCount(row)));
     button.addEventListener('click', () => choose(row.area));
     button.innerHTML = '<span class="area-name"></span><span class="area-cell"><span class="area-track"><span class="area-bar"></span></span><span class="area-value"></span></span>';
+    button.style.setProperty('--area-colour', areaHue(row.area));
     button.querySelector('.area-name').textContent = row.name;
     button.querySelector('.area-bar').style.width = (max ? 100 * selectedCount(row) / max : 0) + '%';
     button.querySelector('.area-value').textContent = number(selectedCount(row));
@@ -1244,8 +1391,38 @@ function renderEmployment() {
   if (!findings.length) $('context-finding').textContent = 'No matching values for these places.';
   $('context-explanation').textContent += ' Readout: ' + month(dateOf(earlier)) + ' → ' + month(dateOf(later)) + '.';
 }
+// One line describing a school: where it is and what provision it offers.
+function schoolMeta(entries) {
+  return [...new Set(entries.map(schoolLocation))].join('; ') +
+    (entries[0].kind === 'hospital' ? ' · Hospital-board school' : '') +
+    (entries[0].kind === 'programme' ? ' · ' + entries[0].provision :
+      ' · ' + [...new Set(entries.map(d => d.code))].join(' / '));
+}
+// Source notes for external listings and board programme sites.
+function schoolNotes(entries) {
+  const notes = [];
+  if (entries.some(d => d.external)) {
+    const note = document.createElement('p'); note.className = 'small-note';
+    note.append('External listing: ');
+    for (const [i, [label, url]] of [['2024–25 operating status', schoolSupport.ccjl_role_source],
+      ['2023 geocoded location', schoolSupport.ccjl_location_source]].entries()) {
+      if (i) note.append(' · ');
+      const a = document.createElement('a'); a.textContent = label; a.href = url; note.append(a);
+    }
+    notes.push(note);
+  }
+  if (entries[0].kind === 'programme') {
+    const note = document.createElement('p'); note.className = 'small-note';
+    const a = document.createElement('a'); a.href = entries[0].role_source;
+    a.textContent = entries[0].source_label; note.append(a,
+      '. Ministry code and location are from the 2024–25 course file. This is not a Deaf school designation.');
+    notes.push(note);
+  }
+  return notes;
+}
 // Rscript analysis/site.R and analysis/schools.R: keep original IDs, codes and stages.
 function renderSchools() {
+  if (!$('school-rows')) return; // The school list is commented out in index.html.
   const matches = schoolRows();
   const rows = shownSchools();
   rows.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
@@ -1276,10 +1453,7 @@ function renderSchools() {
     title.textContent = name;
     const location = document.createElement('span');
     location.className = 'record-note';
-    location.textContent = [...new Set(entries.map(schoolLocation))].join('; ') +
-      (entries[0].kind === 'hospital' ? ' · Hospital-board school' : '') +
-      (entries[0].kind === 'programme' ? ' · ' + entries[0].provision :
-        ' · ' + [...new Set(entries.map(d => d.code))].join(' / '));
+    location.textContent = schoolMeta(entries);
     summary.append(title, location);
     const wrap = document.createElement('div');
     wrap.className = 'table-wrap';
@@ -1313,23 +1487,7 @@ function renderSchools() {
     table.append(body);
     wrap.append(table);
     school.append(summary, wrap);
-    if (entries.some(d => d.external)) {
-      const note = document.createElement('p'); note.className = 'small-note';
-      note.append('External listing: ');
-      for (const [i, [label, url]] of [['2024–25 operating status', schoolSupport.ccjl_role_source],
-        ['2023 geocoded location', schoolSupport.ccjl_location_source]].entries()) {
-        if (i) note.append(' · ');
-        const a = document.createElement('a'); a.textContent = label; a.href = url; note.append(a);
-      }
-      school.append(note);
-    }
-    if (entries[0].kind === 'programme') {
-      const note = document.createElement('p'); note.className = 'small-note';
-      const a = document.createElement('a'); a.href = entries[0].role_source;
-      a.textContent = entries[0].source_label; note.append(a,
-        '. Ministry code and location are from the 2024–25 course file. This is not a Deaf school designation.');
-      school.append(note);
-    }
+    school.append(...schoolNotes(entries));
     $('school-rows').append(school);
   }
   if (!rows.length) {
@@ -1379,13 +1537,79 @@ function renderNext() {
   $('next-request').textContent = 'Ask ' + covered.map(areaName).join(' and ') + ' for ' +
     subjects[state.breakdown] + ' over the same period.';
 }
+// Step 2: cases per 1,000 residents (ODSP or OW) beside the number of named specialised schools,
+// for all 15 areas. An area-level pairing only: the files do not link pupils to cases.
+function linkRateYear() {
+  // A school year ends in June, matching the June caseload snapshot of its end year.
+  const years = [...new Set(context.rates.map(d => d.year))].sort((a, b) => a - b);
+  const end = +state.year.slice(-4);
+  return years.filter(y => y <= end).at(-1) ?? years.at(-1);
+}
+function renderLink() {
+  const year = linkRateYear();
+  const schools = schoolRows().filter(d => d.kind !== 'programme');
+  const rows = areas.map(([area, name]) => {
+    const rate = context.rates.find(d => d.area === area && d.programme === state.programme && d.year === year);
+    return {area, name, rate: rate?.rate ?? null, count: schoolCount(schools.filter(d => schoolInArea(d, area)))};
+  }).filter(d => d.rate !== null).sort((a, b) => b.rate - a.rate);
+  const max = d3.max(rows, d => d.rate) || 1;
+  const host = $('link-chart');
+  host.replaceChildren();
+  const head = document.createElement('div'); head.className = 'link-row link-head'; head.setAttribute('role', 'row');
+  for (const text of ['Area', state.programme + ' cases per 1,000 residents', 'Named schools']) {
+    const cell = document.createElement('span'); cell.setAttribute('role', 'columnheader'); cell.textContent = text; head.append(cell);
+  }
+  host.append(head);
+  for (const row of rows) {
+    const chosen = chosenAreas().includes(row.area);
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'link-row' + (chosen ? ' chosen' : '');
+    button.setAttribute('role', 'row'); button.dataset.area = row.area;
+    button.style.setProperty('--area-colour', chosen ? areaHue(row.area) : '#a9aeac');
+    button.setAttribute('aria-label', row.name + ': ' + d3.format('.1f')(row.rate) + ' ' + state.programme + ' cases per 1,000 residents; ' +
+      (row.count ? row.count + ' named ' + (row.count === 1 ? 'school' : 'schools') : 'no named schools listed'));
+    button.addEventListener('click', () => choose(row.area));
+    const name = document.createElement('span'); name.className = 'link-name'; name.setAttribute('role', 'cell');
+    if (row.area === state.compare) name.classList.add('compared');
+    name.textContent = row.name;
+    const rate = document.createElement('span'); rate.className = 'link-rate'; rate.setAttribute('role', 'cell');
+    const track = document.createElement('span'); track.className = 'link-track';
+    const bar = document.createElement('span'); bar.className = 'link-bar'; bar.style.width = (100 * row.rate / max) + '%';
+    track.append(bar);
+    const value = document.createElement('span'); value.className = 'link-value'; value.textContent = d3.format('.1f')(row.rate);
+    rate.append(track, value);
+    const count = document.createElement('span'); count.className = 'link-schools'; count.setAttribute('role', 'cell');
+    const dots = document.createElement('span'); dots.className = 'link-dots'; dots.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < Math.min(row.count, 8); i++) dots.append(document.createElement('i'));
+    const n = document.createElement('span'); n.className = 'link-count';
+    n.textContent = row.count ? (row.count > 8 ? '+' + (row.count - 8) + ' · ' : '') + row.count : 'None listed';
+    count.append(dots, n);
+    button.append(name, rate, count);
+    host.append(button);
+  }
+  const provision = {all: 'all listed provision', provincial: 'provincial / demonstration', hospital: 'hospital-board schools'};
+  $('link-scope').textContent = state.programme + ' · June ' + year + ' cases per 1,000 residents · ' + state.year.replace('-', '–') +
+    ' schools · ' + (provision[state.code] || state.code) + (state.stage === 'all' ? '' : ' · ' + state.stage) +
+    ' (school filters from step 1)';
+  const withSchools = rows.filter(d => d.count > 0), without = rows.filter(d => d.count === 0);
+  const fmt = d3.format('.1f'), top = rows[0], bottom = rows.at(-1);
+  let text = 'In June ' + year + ', ' + state.programme + ' cases per 1,000 residents ranged from ' + fmt(bottom.rate) + ' in ' + bottom.name +
+    ' to ' + fmt(top.rate) + ' in ' + top.name + '. ' + withSchools.length + ' of ' + rows.length + ' areas have at least one named school';
+  if (withSchools.length && without.length) text += '; their median is ' + fmt(d3.median(withSchools, d => d.rate)) +
+    ' per 1,000, against ' + fmt(d3.median(without, d => d.rate)) + ' in the ' + without.length + ' without';
+  text += '.';
+  const picked = rows.filter(d => chosenAreas().includes(d.area));
+  if (picked.length) text += ' ' + picked.map(d => d.name + ': ' + fmt(d.rate) + ' per 1,000 and ' +
+    (d.count ? d.count + ' named ' + (d.count === 1 ? 'school' : 'schools') : 'no named schools')).join('; ') + '.';
+  $('link-finding').textContent = text;
+}
 function render() {
   const focused = document.activeElement;
   const groupKey = focused.dataset?.group;
   const focusArea = focused.dataset?.area;
   const cardArea = focused.closest('.profile-card')?.dataset.area;
   const focusLabel = focused.getAttribute('aria-label');
-  const focusHost = focused.closest('#map, #comparison, #profile-grid, #change-grid, #rank-bridge, #context-chart, #composition-matrix')?.id;
+  const focusHost = focused.closest('#map, #link-chart, #comparison, #profile-grid, #change-grid, #rank-bridge, #context-chart, #composition-matrix')?.id;
   syncControls();
   const status = $('selection-status');
   status.replaceChildren();
@@ -1397,12 +1621,16 @@ function render() {
     swatch.setAttribute('aria-hidden', 'true'); span.append(swatch, areaName(area));
     status.append(span);
   });
+  // The selects carry the area colour key now that the controls are always shown.
+  $('area').style.setProperty('--area-colour', areaColour(state.area));
+  $('compare').style.setProperty('--area-colour', state.compare ? areaColour(state.compare) : 'var(--line)');
   const visible = id => $(id).getClientRects().length > 0;
   if (visible('explore')) { renderMap(); renderSchools(); }
+  if (visible('link')) renderLink();
   if (visible('profiles')) { renderProfiles(); if ($('area-comparison').open) renderComparison(); }
   if (visible('history-section')) {
     $('history-title').textContent = state.changeView === 'population' ?
-      '3. Compare counts with population' : state.changeView === 'categories' ? '3. Compare category changes' : '3. Check the change';
+      '4. Compare counts with population' : state.changeView === 'categories' ? '4. Compare category changes' : '4. Check the change';
     const period = state.changeView === 'population' ? populationWindow() : {start: state.baseline, end: state.date};
     $('history-scope').textContent = (state.changeView === 'categories' ? 'All breakdowns' : groupName()) +
       ' · ' + state.programme + ' · ' + month(dateOf(period.start)) + ' → ' + month(dateOf(period.end));
